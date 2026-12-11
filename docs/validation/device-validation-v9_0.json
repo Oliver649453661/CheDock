@@ -1,10 +1,83 @@
 {
-    "port":  "COM4",
-    "revision":  "7.1-fixed-camera",
+    "port":  "COM6",
+    "usb_cdc":  true,
+    "revision":  "9.0-dma-mmap-swar-bridge",
     "result":  "PASS",
     "actions":  30,
     "rendered_frames":  3600,
-    "balance_ready":  true,
+    "balance_ready":  false,
+    "balance_state":  "pending",
+    "allow_offline_balance":  true,
+    "max_render_ms_peak":  14,
+    "max_transition_step_ms_peak":  4,
+    "transition_elapsed_min_ms":  184,
+    "transition_elapsed_max_ms":  185,
+    "pre_status":  {
+                       "id":  "blue_whale",
+                       "frame":  41,
+                       "total_frames":  120,
+                       "balance":  "pending",
+                       "wifi":  3,
+                       "ip":  "192.168.1.119",
+                       "printer_ip":  "192.168.1.135",
+                       "printer_method":  "nvs",
+                       "jobs":  6,
+                       "ncm_rx_pkts":  11769,
+                       "ncm_rx_drops":  0,
+                       "ncm_tx_pkts":  12249,
+                       "ncm_tx_drops":  0,
+                       "heap_internal":  80496,
+                       "psram_free":  3929844,
+                       "max_render_ms":  11,
+                       "errors":  0
+                   },
+    "post_status":  {
+                        "id":  "lion",
+                        "frame":  1,
+                        "total_frames":  120,
+                        "balance":  "pending",
+                        "wifi":  3,
+                        "ip":  "192.168.1.119",
+                        "printer_ip":  "192.168.1.135",
+                        "printer_method":  "nvs",
+                        "jobs":  6,
+                        "ncm_rx_pkts":  11823,
+                        "ncm_rx_drops":  0,
+                        "ncm_tx_pkts":  12249,
+                        "ncm_tx_drops":  0,
+                        "heap_internal":  80496,
+                        "psram_free":  3933480,
+                        "max_render_ms":  10,
+                        "errors":  0
+                    },
+    "pre_perf":  {
+                     "decode_us":  8523,
+                     "blit_us":  379,
+                     "dma_sub_us":  0,
+                     "dma_wait_us":  0,
+                     "render_us":  8902,
+                     "max_render_ms":  11,
+                     "trans_step_us":  3401,
+                     "mmap":  1,
+                     "psram":  1,
+                     "heap_int":  80496,
+                     "heap_min":  80072,
+                     "psram_free":  3929844
+                 },
+    "post_perf":  {
+                      "decode_us":  10048,
+                      "blit_us":  368,
+                      "dma_sub_us":  0,
+                      "dma_wait_us":  0,
+                      "render_us":  4718,
+                      "max_render_ms":  10,
+                      "trans_step_us":  0,
+                      "mmap":  1,
+                      "psram":  1,
+                      "heap_int":  80496,
+                      "heap_min":  80072,
+                      "psram_free":  3933480
+                  },
     "cycles":  [
                    {
                        "index":  0,
@@ -13,7 +86,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  34,
+                       "max_render_ms":  12,
                        "errors":  0
                    },
                    {
@@ -23,7 +96,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  10,
                        "errors":  0
                    },
                    {
@@ -33,7 +106,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  34,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -43,7 +116,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  37,
+                       "max_render_ms":  9,
                        "errors":  0
                    },
                    {
@@ -53,7 +126,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -63,7 +136,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -73,7 +146,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -83,7 +156,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -93,7 +166,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -103,7 +176,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  35,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -113,7 +186,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -123,7 +196,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -133,7 +206,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  10,
                        "errors":  0
                    },
                    {
@@ -143,7 +216,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -153,7 +226,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  10,
                        "errors":  0
                    },
                    {
@@ -163,7 +236,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  40,
+                       "max_render_ms":  14,
                        "errors":  0
                    },
                    {
@@ -173,7 +246,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  12,
                        "errors":  0
                    },
                    {
@@ -183,7 +256,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -193,7 +266,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -203,7 +276,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -213,7 +286,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  12,
                        "errors":  0
                    },
                    {
@@ -223,7 +296,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  38,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -233,7 +306,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  10,
                        "errors":  0
                    },
                    {
@@ -243,7 +316,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -253,7 +326,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -263,7 +336,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -273,7 +346,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -283,7 +356,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  38,
+                       "max_render_ms":  10,
                        "errors":  0
                    },
                    {
@@ -293,7 +366,7 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    },
                    {
@@ -303,190 +376,190 @@
                        "total":  120,
                        "elapsed_ms":  10040,
                        "target_ms":  10040,
-                       "max_render_ms":  33,
+                       "max_render_ms":  11,
                        "errors":  0
                    }
                ],
     "transitions":  [
                         {
                             "index":  0,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         },
                         {
                             "index":  1,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  15
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  2,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  3,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         },
                         {
                             "index":  4,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         },
                         {
                             "index":  5,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         },
                         {
                             "index":  6,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  7,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  8,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  9,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  10,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  11,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  12,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         },
                         {
                             "index":  13,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         },
                         {
                             "index":  14,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  15
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         },
                         {
                             "index":  15,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  16,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         },
                         {
                             "index":  17,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  18,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  15
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  19,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  20,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         },
                         {
                             "index":  21,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         },
                         {
                             "index":  22,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  23,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  15
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  24,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  25,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  185,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  26,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         },
                         {
                             "index":  27,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  3
                         },
                         {
                             "index":  28,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         },
                         {
                             "index":  29,
-                            "steps":  4,
-                            "elapsed_ms":  162,
-                            "max_step_ms":  14
+                            "steps":  12,
+                            "elapsed_ms":  184,
+                            "max_step_ms":  4
                         }
                     ],
     "camera_scale":  0.48,
@@ -495,5 +568,5 @@
                           146.0
                       ],
     "screen_y":  12,
-    "asset_pack_sha256":  "0ca8335edb380808f5256607eb2c217f530cb456beb0e3acce461e3d3d28dde6"
+    "asset_pack_sha256":  "2f15c62684de0f621e347adf68475f6103810a40ff367c22939696f73f5b5b07"
 }

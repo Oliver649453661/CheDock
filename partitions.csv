@@ -1,7 +1,7 @@
-# ESP32-S3 N16R8: 16MB Flash, 2MB app + 13.875MB checksummed animation pack.
+# ESP32-S3 N16R8: 16MB Flash, 1.5MB app + 14.375MB checksummed LZMA1 animation pack.
 # Name,   Type, SubType, Offset,   Size,     Flags
 nvs,      data, nvs,     0x9000,   0x5000,
 otadata,  data, ota,     0xe000,   0x2000,
-app0,     app,  ota_0,   0x10000,  0x200000,
-pet_assets,data,0x40,    0x210000, 0xDE0000,
+app0,     app,  ota_0,   0x10000,  0x180000,
+pet_assets,data,0x40,    0x190000, 0xE60000,
 coredump, data, coredump,0xFF0000, 0x10000,

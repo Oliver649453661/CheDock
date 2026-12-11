@@ -1,308 +1,160 @@
-# deepseek_in_esp32s3
+<h1 align="center">CheDock</h1>
 
-一只住在 **ESP32-S3 + 1.8 寸彩屏** 上的鲸鱼娘桌宠。无需 SD 卡，30 个动作保存在板载 Flash，支持完整播放、大尺寸统一视窗、平滑切换、BOOT 按键互动，以及 DeepSeek 余额显示。
+<p align="center">
+  <strong>纯原生 ESP32-S3 桌面硬件伴侣与高速 USB-NCM 打印桥接底座</strong><br/>
+  集高清 30 动作鲸鱼娘桌宠（SPI2 异步 GDMA · 60 Hz 过渡 · DeepSeek 余额）· 922 KB/s 4 MB PSRAM 假脱机打印桥接 · 离线暗色 Web 控制台于一体<br/>
+  <strong>零第三方 Arduino 库依赖 · 双核硬隔离（Core 0 网络 / Core 1 渲染）· 满载并发打印 0 掉帧 / 0 丢包</strong>
+</p>
 
-当前版本：**v7.1 · 固定大尺寸与平滑切换**。已在 ESP32-S3 N16R8 / ST7735S 128×160 上完成实机验证。
+<p align="center">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/MCU-ESP32--S3%20N16R8-111827?style=flat-square" alt="ESP32-S3 N16R8" />
+  <img src="https://img.shields.io/badge/display-ST7735S%20128x160%20DMA-4b5563?style=flat-square" alt="ST7735S DMA" />
+  <img src="https://img.shields.io/badge/bridge-USB--NCM%20922%20KB%2Fs-059669?style=flat-square" alt="USB-NCM 922 KB/s" />
+</p>
 
-> **许可**：程序代码采用 [MIT](LICENSE) 许可；`assets/`、`legacy/`、`docs/images/` 中的角色美术与动画素材采用 **CC BY-NC-SA 4.0**（署名 · 非商业 · 相同方式共享），署名与条款见 [ASSET_LICENSE.txt](ASSET_LICENSE.txt)。
+---
+
+**CheDock** 是 **Che 家族**（与 [CheCode](https://github.com/Oliver649453661/checode)、[CheCore](https://github.com/Oliver649453661/CheCore) 同源）的嵌入式桌面硬件底座，由原 `deepseek_in_esp32s3` 演进并彻底重构为纯原生 ESP-IDF 5.4 / C++17 双核驱动架构：
+
+- **高清无振铃桌宠引擎（Core 1 独占）**：彻底弃用有损 JPEG 4:2:0，采用源分辨率合成 + 浮点 Lanczos-3 缩放 + 边缘锐化 + 每动作 120 色感知加权 K-means RGB565 调色板与连续 32 KB 字典 LZMA1 编码（`PETLZMA9`，30 动作 / 3600 帧免 SD 卡直存板载 Flash，平均 **37.14 dB PSNR**）。启动一次 `esp_partition_mmap` 全量映射，热路径寄存器常驻 IRAM 解码并由原生 SPI2 异步 GDMA（40 MHz）推屏，搭配 **60 Hz 12 步 32-bit SWAR 平滑过渡**与独立 12 px 顶部 DMA HUD。
+- **满血 USB-NCM 打印桥接与 4 MB 假脱机（Core 0 独占）**：单根 USB-C 线在 Windows 11 24H2 上免驱枚举为高速 NCM 网卡（`172.31.247.1/24`，**零默认网关**，完全不干扰校园网 / FlClash / Tailscale 路由）+ 调试串口；自研零 ZLP 双缓冲 TinyUSB NCM 驱动 + Raw lwIP 回调直写 **4 MB PSRAM 无锁假脱机环**，实现 **922 KB/s** 入队（2 MB 任务 2.29 秒释放 Windows 打印队列，后台边收边发直推局域网打印机），支持双向 PJL 回传、多任务边界、TCP:631 IPP 透传、NVS 20 ms 秒连与静默 TCP:80 探活。
+- **双功能无感协同与内置离线 Web 控制台**：浏览器打开 `http://172.31.247.1/` 即可查看暗色实时仪表盘并控制桌宠/打印任务；打印期间顶部 HUD 自动切换为实时进度条与 `KB/s` 速率，后台 DeepSeek 余额查询自动避让（打印期 TLS 内存 0 占用），打印完成自动触发 `happy` 动作、异常触发 `alert`。
+- **零第三方 Arduino 库依赖**：移除 `Adafruit_GFX`、`Adafruit_ST7735`、`Adafruit_BusIO`、`TJpg_Decoder`、`ArduinoJson` 与 `HTTPClient`，仅需 `esp32:esp32` 支持包即可编译。
 
 ![30 个动作的屏幕布局预览](docs/images/action-contact-sheet.png)
 
-> 上图为同尺寸离线合成预览，余额数字仅作示意。人物以统一的大尺寸显示，部分大型道具与边缘特效会自然延伸到视窗外。
+> 许可说明：程序代码采用 [MIT License](LICENSE)；`assets/`、`legacy/`、`docs/images/` 中的角色美术与动画素材遵循 **CC BY-NC-SA 4.0**（署名 · 非商业 · 相同方式共享），完整署名与来源见 [ASSET_LICENSE.txt](ASSET_LICENSE.txt)。
 
-## 快速开始
+## 实机性能与可靠性基准（ESP32-S3 N16R8 · Win11 24H2）
 
-**只想让桌宠跑起来 —— 不用装 Arduino 环境：**
+以下数据均在实机（`ST7735S 128×160` + `HP LaserJet Pro MFP M226dw` + Win11 24H2）通过 [scripts/verify_device.ps1](scripts/verify_device.ps1) 与免纸压测 [scripts/bench_bridge.ps1](scripts/bench_bridge.ps1) 实测记录，原始报告见 [device-validation-v9_0.json](docs/validation/device-validation-v9_0.json) 与 [bridge-benchmark-v9_0.json](docs/validation/bridge-benchmark-v9_0.json)：
 
-```powershell
-python -m pip install esptool
-cd prebuilt
-.\flash.ps1 -Port COM4
-```
-
-仓库里已经带好编译通过的固件、分区表、OTA 初始化数据和动画包，一条命令写完五个区域。固件使用占位符凭据，**动画与按键交互正常，余额显示不可用**；细节见 [prebuilt/README.md](prebuilt/README.md)。
-
-**想改代码 —— 从源码编译：**
-
-```powershell
-Copy-Item .\secrets.example.h .\secrets.h        # 填入自己的 WiFi 与 DeepSeek API Key
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Upload -Port COM4
-```
-
-需要先按「环境准备」装好 Arduino CLI、ESP32 支持包和依赖库。两条路都**不需要**安装 Python 图像依赖，也**不需要**联网重建素材 —— `generated/pet-assets.bin` 已在仓库内。
-
-## 功能
-
-- **30 个完整动作**：开机先播舞狮头，之后洗牌轮播；每个动作 120 帧，完整时长约 10.04 秒。
-- **人物够大、切换稳定**：站立人物约 132 像素高。所有动作共用同一缩放和坐标基准，避免因道具大小不同而忽大忽小、左右跳变。
-- **平滑过渡**：动作播完后进行 4 步交叉淡化，实测约 162ms；过渡不会吃掉下一动作的第一帧或播放时长。
-- **按键互动**：短按 BOOT 请求开心跃动；长按至少 1 秒再松开，请求舞狮头。当前动作播完后执行。
-- **余额显示**：后台约每 60 秒查询一次 DeepSeek 余额；正常浅灰、低余额暖色提醒，文字不参与淡化。
-- **整帧推屏**：内存合成后通过 40MHz SPI 推屏；网络查询独立运行，不阻塞动画。
-
-动画可离线播放；余额查询需要可用的 2.4GHz WiFi、互联网连接和用户自己的 DeepSeek API Key。
+| 维度 | 实测指标（CheDock v1.0 / 引擎 v9.0） |
+| :--- | :--- |
+| **桌宠画质（相对 RGB565 真值）** | 平均 **37.14 dB PSNR**，前景平均误差 **3.13**（较旧版 JPEG Q65 4:2:0 提升 **+11.02 dB**，0 振铃/块效应） |
+| **桌宠帧渲染（空载 & 满载并发打印）** | 3600 帧实测峰值 **`14 ms`**（典型 `9–12 ms`，`dma_wait = 0 us`）；6 MB 并发打印期间保持 **`14 ms`、0 掉帧、0 错误** |
+| **动作过渡 & 全量烤机** | **12 步 @ 60 Hz SWAR**（`184–185 ms`，单步 `3–4 ms`）；30/30 动作、3600/3600 帧、每段精确 `10,040 ms`（0 ms 漂移） |
+| **USB-NCM 吞吐 & 4 MB 假脱机** | 2 MB 入队 **`922.06 KB/s`**（PC 队列 **`2.29 s`** 释放），后台推送 **`927.49 KB/s`**，SHA-256 逐字节一致，**NCM 丢包 `(0, 0)`** |
+| **6 MB 超容背压 & 并发 WebUI** | `spool_peak = 3.99 MB` 无损窗口流控（SHA-256 一致、0 丢包）；5 Hz Web/JSON 并发 **`avg 25.0 ms / p95 40.7 ms`**（131 次 0 错误） |
+| **多任务 / PJL / 取消 / 秒连** | 双任务 EOF 边界与 44 B PJL 回传精确；`POST /api/cancel` **`17 ms`** 清空 969 KB 并恢复；NVS 缓存恢复打印机 **`20 ms`** |
+| **Flash / 内部 SRAM / 堆稳定度** | 程序 `1,163 KB / 1,536 KB`（73%）；稳态内部空闲 SRAM **`80,496 B`**（最低 `80,072 B`），压测 + 5 分钟烤机 **`0 B` 漂移** |
 
 ## 硬件与接线
 
 | 部件 | 已验证配置 |
-|---|---|
-| 主控 | ESP32-S3 DevKitC-1 兼容板，N16R8：16MB Flash + 8MB PSRAM |
-| 屏幕 | 1.8 寸 ST7735S，128×160，SPI 接口 |
-| 供电 / 下载 | USB，CH340 串口 |
-| 交互 | 板载 BOOT，GPIO0 |
-| 额外存储 | 不需要 SD 卡；当前程序无需启用 PSRAM |
+| :--- | :--- |
+| 主控 | ESP32-S3 DevKitC-1 兼容板（N16R8：16 MB QIO Flash + 8 MB OPI PSRAM） |
+| 屏幕 | 1.8 寸 ST7735S（128×160，3.3V，SPI2 原生 IOMUX 引脚） |
+| 通信与供电 | 原生 USB-OTG（复合 USB-NCM 网卡 + CDC 串口），或 CH340 UART0 |
+| 按键 | 板载 BOOT（GPIO0）：短按预约 `happy`，长按 ≥1s 预约 `lion` |
 
-| 屏幕引脚 | ESP32-S3 |
-|---|---|
-| BLK | 3V3 |
-| CS | GPIO10 |
-| DC | GPIO9 |
-| RES | GPIO8 |
-| SDA / MOSI | GPIO11 |
-| SCL / SCK | GPIO12 |
-| VCC | 3V3 |
-| GND | GND |
+| ST7735S 引脚 | BLK | CS | DC | RES | SDA (MOSI) | SCL (SCK) | VCC | GND |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **ESP32-S3** | 3V3 | GPIO10 | GPIO9 | GPIO8 | GPIO11 | GPIO12 | 3V3 | GND |
 
-屏幕电源使用 **3.3V**。当前初始化为 `INITR_BLACKTAB`，竖屏 `rotation=0`。其他屏幕批次可能需要核对初始化参数。
+## 快速开始
 
-## 目录结构
+### 1. 免编译直接烧录（无需装 Arduino 环境）
+
+仓库内置已通过 0 凭据扫描的预编译固件与 15.02 MB 动画包（详见 [prebuilt/README.md](prebuilt/README.md)）：
+
+```powershell
+python -m pip install esptool
+cd prebuilt
+.\flash.ps1 -Port COM6
+```
+
+> 预编译版使用占位凭据编译，**30 个高清动画、60 Hz 过渡、BOOT 互动、USB-NCM 网卡与 WebUI 均可直接体验**；Wi-Fi 打印机转发与 DeepSeek 余额需填写本地 `secrets.h` 从源码编译。
+
+### 2. 从源码编译与烧录（无需安装任何第三方 Arduino 库）
+
+仅需 Arduino CLI（已验证 `1.5.1`）与 `esp32:esp32` 支持包（已验证 `3.2.1-cn`）：
+
+```powershell
+# 1. 创建本地凭据配置（secrets.h 已被 .gitignore 严格排除）
+Copy-Item .\secrets.example.h .\secrets.h   # 填入 Wi-Fi SSID/密码 与可选 DeepSeek API Key
+
+# 2. 首次全量烧录（固件 + 分区表 + 15 MB 动画包）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Upload -Port COM6
+
+# 3. 后续仅更新固件（保留 Flash 0x190000 动画包，约 8 秒完成）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Upload -FirmwareOnly -Port COM6
+```
+
+固定编译目标（由 `build.ps1` 自动应用并自动探测 `.arduinoIDE/arduino-cli.yaml`）：
 
 ```text
-deepseek_in_esp32s3/
-├── README.md
-├── deepseek_in_esp32s3.ino                  # 当前主程序
-├── secrets.example.h             # 本地配置模板，不含真实凭据
-├── actions.json                  # 30 动作清单、来源路径与 Git blob SHA
-├── partitions.csv                # 16MB Flash 分区表
-├── pet_assets.h                   # 当前动画包的生成索引
-├── build.ps1                     # 编译 / 一次性烧录程序与动画
-├── verify_device.ps1             # 实机完整播放与过渡校验
-├── prebuilt/                     # 免编译固件与 flash.ps1，见 prebuilt/README.md
-├── requirements-assets.txt       # 素材处理依赖
-├── ASSET_LICENSE.txt             # 素材来源与授权
-├── tools/
-│   ├── build_pet_assets.py        # 校验、转码、打包动画
-│   └── package_project.py        # 生成不含私密配置的本地整理包
-├── generated/                    # 现成动画包，已入库（clone 后可直接烧录）
-│   ├── pet-assets.bin
-│   ├── asset-report.json
-│   └── action-contact-sheet.png
-├── assets/pc2005/                # 离线包包含清单内的 30 段原视频
-├── docs/
-│   ├── images/                   # README 预览
-│   └── validation/               # 已验证的设备结果
-└── legacy/rgb565/                # 旧版转换脚本、头文件与 PNG/GIF 素材
+esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=custom,USBMode=default,CDCOnBoot=default
+upload.maximum_size=1572864
 ```
 
-实际开发工程可位于其他目录；Arduino 主 `.ino` 文件名必须与所在文件夹名称一致。整理包会使用 `deepseek_in_esp32s3.ino`，与顶层文件夹同名。从 GitHub 下载的 ZIP 目录带 `-main` 后缀，`build.ps1` 会自动复制到临时目录按正确名称编译，**无需手动改名**。
+### 3. Windows 打印机端口配置（可选）
 
-## 环境准备
-
-以下是本项目已经使用并验证的版本：
-
-| 组件 | 版本 |
-|---|---|
-| Arduino CLI | 1.5.1 |
-| ESP32 Arduino 支持包 | 3.2.1-cn |
-| Adafruit ST7735 and ST7789 Library | 1.12.0 |
-| Adafruit GFX Library | 1.13.0 |
-| Adafruit BusIO | 1.17.4 |
-| ArduinoJson | 7.4.3 |
-| TJpg_Decoder | 1.1.0 |
-| Python（重建素材时使用） | 本机验证为 3.13 |
-| Pillow / imageio-ffmpeg | 见 `requirements-assets.txt` |
-
-在 Arduino IDE 或 Arduino CLI 中安装 ESP32 支持包及以上库。`3.2.1-cn` 是本机使用的镜像版；其他支持包版本需要重新编译并检查实际运行。
-
-构建脚本依次支持 `-Cli` 指定路径、`ARDUINO_CLI` 环境变量、PATH 中的 `arduino-cli`，以及常见 Arduino IDE 安装位置。找不到时传入实际路径即可。
-
-仓库和离线包都已包含生成好的动画（`generated/pet-assets.bin`）。**只编译和烧录时，不需要重新转码或安装 Python 图像依赖。** 修改动画时再执行：
+烧录后设备自动枚举为 `172.31.247.1/24` USB-NCM 网卡（无默认网关，不影响校园网/代理/Tailscale），可一键将 Windows 打印机指向 `172.31.247.1:9100`：
 
 ```powershell
-python -m pip install -r .\requirements-assets.txt
+# 仅检查桥接在线与端口状态
+powershell -ExecutionPolicy Bypass -File .\scripts\setup_windows_printer_port.ps1 -CheckOnly
+
+# 绑定指定 Windows 打印机到 172.31.247.1:9100
+powershell -ExecutionPolicy Bypass -File .\scripts\setup_windows_printer_port.ps1 -PrinterName "NPIA9DF0F (HP LaserJet Pro MFP M226dw)"
 ```
 
-## 配置 WiFi 和余额查询
+## Web 控制台、REST API 与双串口 CLI
 
-在项目根目录执行：
+- **Web 控制台**：浏览器访问 `http://172.31.247.1/`（离线暗色单页，实时刷新网络、打印机、4 MB 假脱机水位与桌宠状态）。
+- **HTTP API（`http://172.31.247.1`）**：
+  - `GET /status` / `GET /api/status`（或非 HTML `GET /`）：全量 JSON 遥测
+  - `GET /rescan` / `POST /api/rescan`：清除临时覆盖并重新发现打印机
+  - `POST /api/cancel`：立刻中止并清空当前/排队打印任务（`GET` 返回 `405`）
+  - `POST /api/printer`（`?ip=x.x.x.x&port=9100&persist=0|1` 或 JSON，支持 `ip=auto`）：设置持久化或临时测试目标
+  - `POST /api/pet`（`?action=0..29&immediate=0|1` 或 `?cmd=test|cancel|balance`）：触发桌宠动作/测试/查余额
+  - `POST /api/reboot`（`?mode=normal|bootloader`）：软件重启或进入 ROM Bootloader
+- **双串口 CLI（`115200`，UART0 与 USB-CDC 同步镜像）**：
+  - `?` 查询状态，`V`（或 `?V`）输出微秒级渲染/DMA/内存性能明细
+  - `P0`…`P29` 播完后切换动作，`F0`…`F29` 立即切换动作，`T` 启动 30 动作全量校验，`X` 取消测试
+  - `R` 重扫打印机，`C` 取消打印任务，`D` 手动触发余额查询，`B` 重启进入 ROM Bootloader（同时保留 1200 波特率下载触发）
 
-```powershell
-Copy-Item .\secrets.example.h .\secrets.h
-```
-
-在本机编辑 `secrets.h`，填写自己的配置：
-
-```cpp
-#define WIFI_SSID     "YOUR_2_4_GHZ_WIFI"
-#define WIFI_PASS     "YOUR_WIFI_PASSWORD"
-#define DEEPSEEK_KEY  "YOUR_DEEPSEEK_API_KEY"
-```
-
-`secrets.h` 被 `.gitignore` 排除，整理包只包含模板。自行编译的固件会包含这些凭据，因此 `.build/`、固件 `.bin`、`.elf` 等也不会进入整理包。
-
-## 编译与烧录
-
-在项目根目录打开 PowerShell：
-
-```powershell
-# 只编译，复用生成好的动画
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
-
-# 查询实际串口（需 arduino-cli 在 PATH 中）
-arduino-cli board list
-
-# 编译并同时烧录固件、分区表和动画；COM4 仅为示例
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Upload -Port COM4
-
-# CLI 未在 PATH 中时，显式传入实际安装路径
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -Cli "C:\path\to\arduino-cli.exe" -Upload -Port COM4
-```
-
-固定编译目标：
+## 仓库目录结构
 
 ```text
-esp32:esp32:esp32s3:FlashSize=16M,PartitionScheme=custom
-upload.maximum_size=2097152
+CheDock/
+├── CheDock.ino                          # 双核统一入口与双串口 CLI 路由
+├── CheDock_Architecture_Guide.md        # 底层驱动、内存/MMU 预算与硅级不变量文档
+├── build.ps1                            # 编译 / -FirmwareOnly 极速烧录 / 全量烧录
+├── partitions.csv                       # 16 MB Flash 分区表（1.5 MB app + 14.375 MB 动画）
+├── actions.json                         # 30 动作清单与上游 Git blob SHA
+├── secrets.example.h                    # 本地配置模板（secrets.h 严格 gitignore）
+├── src/
+│   ├── core/                            # event_bus.h（跨核 IPC）、lzma_stream.h（IRAM LZMA1）
+│   ├── pet/                             # pet_display/hud/render/balance/engine/assets.h
+│   └── bridge/                          # ncm_device_win11.c、bridge_spool/net/web.h、usb_print_bridge.h
+├── scripts/                             # 素材打包、实机回归、免纸压测、Windows 端口助手、离线打包
+├── generated/                           # 现成 PETLZMA9 动画包（clone 后可直接烧录）
+├── prebuilt/                            # 0 凭据免编译固件 + flash.ps1
+├── docs/                                # 预览总图与实机验证/压测 JSON 记录
+└── legacy/rgb565/                       # 历史五动作 RGB565 归档
 ```
 
-**必须保留项目内的 `partitions.csv`，并将动画包与固件配套烧录。** 脚本通过同一次 esptool 调用写入程序和 `0x210000` 位置的动画包。完整烧录需要几分钟。
-
-## 修改或重建动画
-
-1. 在 `actions.json` 中调整素材清单及来源校验值；当前版本固定 30 个动作，舞狮头索引为 0。
-2. 需要调整画面时，统一修改 `tools/build_pet_assets.py` 中的相机参数。
-3. 重建素材并重新编译：
+## 素材重建、实机校验与离线打包
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -RebuildAssets
-# 或仅重建动画，不编译 / 烧录
-python -X utf8 .\tools\build_pet_assets.py --quality 65
+# 1. 重建 30 动作 PETLZMA9 动画包（仅修改素材/缩放参数时需要，需 Pillow / imageio-ffmpeg / numpy）
+python -X utf8 .\scripts\build_pet_assets.py
+
+# 2. 30 动作 / 3600 帧实机回归验证（离线局域网可加 -AllowOfflineBalance）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify_device.ps1 -AllowOfflineBalance
+
+# 3. 免纸端到端打印桥接 + 并发桌宠压测（SHA-256 逐字节校验，不消耗真实纸张）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bench_bridge.ps1
+
+# 4. 生成不含私密凭据的本地离线归档包
+python -X utf8 .\scripts\package_project.py --output ..\CheDock-v1.0.zip
 ```
 
-有效缓存会先经过 Git blob SHA 校验；缺少缓存时脚本从上游下载。原始视频不执行任何插件代码。若上游文件内容变化，校验会失败，应先核对来源再更新清单。
+## 架构文档、素材署名与许可
 
-统一画面参数如下，**不要重新按每段道具的包围框分别缩放、居中**：
-
-| 参数 | 当前值 |
-|---|---|
-| 源画布 | 640×360 |
-| 原视频 / 播放帧率 | 24fps → 12fps，保留完整时间轴 |
-| 缩放比例 | 0.48，30 个动作一致 |
-| 素材基准点 | `(320,330)` |
-| 屏幕基准点 | `(64,158)` |
-| 动画区域 | 128×148，屏幕 y=12..159 |
-| 余额区域 | 顶部 12 像素，文字从 `(4,4)` 开始 |
-
-人物保持统一大尺寸，跳跃、坐下等原动作变化仍保留；为满足小屏上看清人物的目标，大型道具及边缘特效允许出屏。
-
-## 存储与渲染原理
-
-- 16MB Flash：应用分区 2MB；动画分区从 `0x210000` 开始，大小 `0xDE0000`；末尾保留 coredump。
-- 当前动画包 **14,074,204 字节**，分区剩余 **474,788 字节**。
-- 使用基线 JPEG，quality=65。所有帧共用的 177 字节头只存一次，节省 637,023 字节重复数据；存储格式版本为 8。
-- 固件将公共头和每帧数据拼回完整 JPEG，验证 CRC32 后解码成 RGB565；单帧 JPEG 最大 5,103 字节。
-- 两个 128×160 RGB565 缓冲用于整帧合成与过渡。余额文字独立合成，不参与淡化。
-- 背景任务查询余额，主循环接收队列结果；每段动画完整结束后才切换。
-
-## 设备验证
-
-串口未被其他程序占用时执行：
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\verify_device.ps1 -Port COM4
-```
-
-校验约需 5 分钟，会顺序播放全部动作，并核对帧数、完整时长、CRC/JPEG 错误、过渡步骤和余额状态。结果写入 `.build/device-validation-v7_1.json` 与日志。
-
-2026-11-12 已在上述硬件完成验证，原始结果见 [设备验证记录](docs/validation/device-validation-v7_1.json)：
-
-| 项目 | 结果 |
-|---|---|
-| 动作 / 帧数 | 30/30 动作，3600/3600 帧 |
-| 过渡 | 30/30 次，均为 4 步、162ms |
-| 每段动作时长 | 10,040ms，过渡不计入动作时间 |
-| 最慢单帧处理 | 40ms |
-| CRC / JPEG 错误 | 0 |
-| 余额刷新 | 正常 |
-| 程序空间 | 1,129,530 / 2,097,152 字节 |
-| 静态 RAM | 96,516 / 327,680 字节 |
-
-这些是已完成的 v7.1 实机记录，不代表修改配置、硬件或支持包后仍自动通过同样测试。
-
-串口波特率为 115200，支持：
-
-| 命令 | 用途 |
-|---|---|
-| `?` | 查询动作、帧数、余额是否就绪、WiFi 状态和空闲内存 |
-| `P0`…`P29` 加换行 | 当前动作播完后点播对应动作 |
-| `T` | 排队开始完整 30 动作测试 |
-| `X` | 取消测试模式，当前动作仍完整播放 |
-
-测试完成后恢复舞狮头和正常轮播。诊断日志不输出 WiFi 密码、API Key 或余额金额。
-
-## 动作清单
-
-| 索引 | 动作 | ID |
-|---|---|---|
-| 00 | 舞狮头 | `lion` |
-| 01 | 待机呼吸休闲 | `idle` |
-| 02 | 点击回应-开心跃动 | `happy` |
-| 03 | 睡觉-循环 | `sleep` |
-| 04 | 被吓一跳 | `alert` |
-| 05 | 原地专心玩魔方 | `cube` |
-| 06 | 涮火锅 | `hotpot` |
-| 07 | 蓝鲸现世 | `blue_whale` |
-| 08 | 可爱宅舞 | `otaku_dance` |
-| 09 | 优雅女仆舞 | `maid_dance` |
-| 10 | 轻快摇摆舞 | `swing_dance` |
-| 11 | 小提琴演奏 | `violin` |
-| 12 | 用鲸鱼尾巴拍打地面 | `tail_drums` |
-| 13 | 小幅度原地360度旋转展示 | `spin` |
-| 14 | 撸猫 | `pet_cat` |
-| 15 | 骑木马 | `rocking_horse` |
-| 16 | 荡秋千 | `swing` |
-| 17 | 踢毽子 | `shuttlecock` |
-| 18 | 三球抛接 | `juggling` |
-| 19 | 扑克魔术 | `card_magic` |
-| 20 | 玩游戏气急败坏 | `gaming` |
-| 21 | 偷吃零食被抓住 | `sneak_snack` |
-| 22 | 吃西瓜 | `watermelon` |
-| 23 | 萌化小幽灵 | `ghost` |
-| 24 | 拆礼物 | `gift` |
-| 25 | 讨糖南瓜灯 | `pumpkin` |
-| 26 | 堆雪人 | `snowman` |
-| 27 | 收红包 | `red_envelope` |
-| 28 | 吃冰淇淋融化 | `ice_cream` |
-| 29 | 摇扇纳凉 | `fan` |
-
-## 常见问题
-
-| 现象 | 检查方向 |
-|---|---|
-| 找不到 `arduino-cli` | 使用 `-Cli`，或设置 `ARDUINO_CLI` / PATH |
-| 提示缺少 `secrets.h` | 从 `secrets.example.h` 复制并在本机填写 |
-| 找不到同名 `.ino` | 文件夹名与主文件不同名；`build.ps1` 会自动暂存到临时目录，用 `-Cli` 显式调用时也一样 |
-| `assets not ready` | 固件、`pet_assets.h`、动画包和分区表是否为同一版本；用 `build.ps1 -Upload` 一起烧录 |
-| 固件装不下 | 核对 FlashSize=16M、自定义分区与 2MB 程序上限；不要改回旧的 huge_app 配置 |
-| 串口无法打开 | 重新枚举端口，关闭 Arduino 串口监视器等占用程序 |
-| 屏幕白屏或颜色异常 | 核对接线、ST7735 初始化和 RGB565 字节序 |
-| 不显示余额 | 检查 2.4GHz WiFi、网络连接和个人 API Key；动画仍可离线播放 |
-| 动作切换又忽大忽小 | 是否恢复了按动作单独裁边、缩放的旧逻辑 |
-
-## 本地整理包
-
-`tools/package_project.py` 采用明确的文件清单打包，包含当前代码、历史 RGB565 代码、30 段已校验原视频、动画包、预览与验证记录；不包含真实 `secrets.h`、编译固件、缓存和调试产物。
-
-```powershell
-python -X utf8 .\tools\package_project.py --output ..\deepseek_in_esp32s3-v7.1.zip
-```
-
-压缩包附带 `PACKAGE_MANIFEST.json` 文件校验清单，外部 `.zip.sha256` 可用于检查整个压缩包。生成整理包不涉及 GitHub 登录、创建仓库或推送。
-
-## 素材来源与授权
-
-30 个动作来自 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)。历史五动作素材来自 [luweiyabo/dsh-whale-pet](https://github.com/luweiyabo/dsh-whale-pet)。
-
-角色原型“溟月”来自 B 站 **@上善无形**，DeepSeek 女仆鲸鱼娘设计来自 **@ZipZipPipe**。上游注明形象素材遵守 **CC BY-NC-SA 4.0（署名、非商业、相同方式共享）**；上游程序代码的 MIT 许可不替代形象素材许可。
-
-完整署名与素材使用说明见 [ASSET_LICENSE.txt](ASSET_LICENSE.txt)。依赖库保留各自许可，本项目未打包这些库的源码。
+- 详细硬件协议、双核内存/MMU 预算、SPI2 GDMA / IRAM LZMA1 / Win11 24H2 NCM 驱动不变量与实机排障记录见 [CheDock_Architecture_Guide.md](CheDock_Architecture_Guide.md)。
+- 30 个动作素材来自 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)，角色原型“溟月”来自 B 站 **@上善无形**，DeepSeek 女仆鲸鱼娘设计来自 **@ZipZipPipe**，素材许可详见 [ASSET_LICENSE.txt](ASSET_LICENSE.txt)。
+- 程序代码基于 [MIT License](LICENSE) 开源。

@@ -17,7 +17,7 @@ $targets = [ordered]@{
     '0x8000'   = Join-Path $here 'partitions.bin'
     '0xe000'   = Join-Path $here 'boot_app0.bin'
     '0x10000'  = Join-Path $here 'firmware.bin'
-    '0x210000' = Join-Path (Join-Path $here '..\generated') 'pet-assets.bin'
+    '0x190000' = Join-Path (Join-Path $here '..\generated') 'pet-assets.bin'
 }
 
 foreach ($entry in $targets.GetEnumerator()) {
@@ -61,7 +61,7 @@ foreach ($entry in $targets.GetEnumerator()) {
     $arguments += $entry.Value
 }
 
-Write-Host "Flashing prebuilt v7.1 to $Port (16MB flash layout, $writeVerb)..." -ForegroundColor Cyan
+Write-Host "Flashing prebuilt CheDock v1.0 to $Port (16MB flash layout, $writeVerb)..." -ForegroundColor Cyan
 & $exe @arguments
 if ($LASTEXITCODE -ne 0) {
     $ErrorActionPreference = 'Stop'
@@ -69,5 +69,5 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $ErrorActionPreference = 'Stop'
-Write-Host 'Done. The device reboots and starts playing the whale-girl animations.' -ForegroundColor Green
-Write-Host 'Balance display stays off until you build with your own secrets.h.' -ForegroundColor Yellow
+Write-Host 'Done. The device reboots into CheDock v1.0 (Desktop Pet + USB-NCM Print Bridge).' -ForegroundColor Green
+Write-Host 'Wi-Fi printer forwarding and DeepSeek balance stay off until you build with your own secrets.h.' -ForegroundColor Yellow

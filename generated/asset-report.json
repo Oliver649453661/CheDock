@@ -1,6 +1,6 @@
 {
-  "version": 8,
-  "revision": "7.1-fixed-camera",
+  "version": 9,
+  "revision": "8.0-crisp-lzma-palette",
   "repository": "PC2005-cloud/dsh-pet",
   "source_tree_sha": "33938a355f422525886c3facd883d7179c58ebf4",
   "actions": [
@@ -36,8 +36,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 503145,
-      "mean_color_error": 5.458758709881757,
+      "crop_box": [
+        7,
+        2,
+        117,
+        145
+      ],
+      "palette_count": 120,
+      "packed_bytes": 599634,
+      "stream_bytes": 599394,
+      "mean_color_error": 1.8966305673122406,
+      "fg_color_error": 3.710439803202947,
+      "psnr_db": 35.85391444982641,
       "source_sha": "b16d549ec2572f5d693bdc7691e3247544ccb88e"
     },
     {
@@ -72,8 +82,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 456946,
-      "mean_color_error": 4.953215764592717,
+      "crop_box": [
+        4,
+        16,
+        116,
+        131
+      ],
+      "palette_count": 120,
+      "packed_bytes": 498481,
+      "stream_bytes": 498241,
+      "mean_color_error": 1.392550856868426,
+      "fg_color_error": 2.8903495093186695,
+      "psnr_db": 37.77714337451657,
       "source_sha": "fd64a428a2be1d3b4ff6cd7f9867dfe978ba0bbb"
     },
     {
@@ -108,8 +128,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 481672,
-      "mean_color_error": 5.175032258821322,
+      "crop_box": [
+        0,
+        0,
+        128,
+        147
+      ],
+      "palette_count": 120,
+      "packed_bytes": 486868,
+      "stream_bytes": 486628,
+      "mean_color_error": 1.451846965154012,
+      "fg_color_error": 2.977974279721578,
+      "psnr_db": 37.5851103263233,
       "source_sha": "fb614abf8d19c650fb5bd4727b2585282733a996"
     },
     {
@@ -144,8 +174,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 427393,
-      "mean_color_error": 4.422390261355105,
+      "crop_box": [
+        0,
+        6,
+        116,
+        142
+      ],
+      "palette_count": 120,
+      "packed_bytes": 202885,
+      "stream_bytes": 202645,
+      "mean_color_error": 1.194351777434349,
+      "fg_color_error": 2.8131475766499836,
+      "psnr_db": 38.3985613982711,
       "source_sha": "e91b946423a17ba81f3d27727c8e9c6b4ec52ae0"
     },
     {
@@ -180,8 +220,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 473984,
-      "mean_color_error": 5.075572154185435,
+      "crop_box": [
+        8,
+        3,
+        111,
+        144
+      ],
+      "palette_count": 120,
+      "packed_bytes": 275467,
+      "stream_bytes": 275227,
+      "mean_color_error": 1.484283795952797,
+      "fg_color_error": 3.0494234442710875,
+      "psnr_db": 37.47506098974683,
       "source_sha": "a7afe71ed72990bbace7026abb1ef69ae7e3706c"
     },
     {
@@ -216,8 +266,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 463182,
-      "mean_color_error": 5.111641622090841,
+      "crop_box": [
+        0,
+        18,
+        121,
+        129
+      ],
+      "palette_count": 120,
+      "packed_bytes": 484816,
+      "stream_bytes": 484576,
+      "mean_color_error": 1.5975106438000997,
+      "fg_color_error": 3.260063727696737,
+      "psnr_db": 36.88388290086632,
       "source_sha": "d2730f4c17e8ccb793973929c237b4fb32d8e3fc"
     },
     {
@@ -252,8 +312,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 475832,
-      "mean_color_error": 5.065786147475601,
+      "crop_box": [
+        7,
+        17,
+        113,
+        131
+      ],
+      "palette_count": 120,
+      "packed_bytes": 499894,
+      "stream_bytes": 499654,
+      "mean_color_error": 1.7935145119826,
+      "fg_color_error": 3.486042473713557,
+      "psnr_db": 36.31466523459565,
       "source_sha": "d3e99cf6d8694b5e83a3957793f8fc7a0fc2cc2a"
     },
     {
@@ -288,8 +358,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 464652,
-      "mean_color_error": 5.08603222362988,
+      "crop_box": [
+        0,
+        5,
+        128,
+        142
+      ],
+      "palette_count": 120,
+      "packed_bytes": 479927,
+      "stream_bytes": 479687,
+      "mean_color_error": 1.5858523060878118,
+      "fg_color_error": 3.111640153328578,
+      "psnr_db": 37.13466932416815,
       "source_sha": "eb62a155d056d35a16b1d4e961d5ff10c109f684"
     },
     {
@@ -324,8 +404,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 463350,
-      "mean_color_error": 4.948252744932432,
+      "crop_box": [
+        9,
+        14,
+        115,
+        133
+      ],
+      "palette_count": 120,
+      "packed_bytes": 568395,
+      "stream_bytes": 568155,
+      "mean_color_error": 1.3992593655983607,
+      "fg_color_error": 2.947734314203262,
+      "psnr_db": 37.71897762875329,
       "source_sha": "0b96ac0de6fa7afe72f256148dd719698769043c"
     },
     {
@@ -360,8 +450,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 445506,
-      "mean_color_error": 4.714651956644144,
+      "crop_box": [
+        8,
+        13,
+        120,
+        135
+      ],
+      "palette_count": 120,
+      "packed_bytes": 545917,
+      "stream_bytes": 545677,
+      "mean_color_error": 1.3809246291716895,
+      "fg_color_error": 2.91662499109904,
+      "psnr_db": 37.83322382969651,
       "source_sha": "390c504dfb0b56bb647f0253782a91ee705f8933"
     },
     {
@@ -396,8 +496,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 456623,
-      "mean_color_error": 4.904815508868243,
+      "crop_box": [
+        4,
+        16,
+        124,
+        131
+      ],
+      "palette_count": 120,
+      "packed_bytes": 586180,
+      "stream_bytes": 585940,
+      "mean_color_error": 1.4196195249756178,
+      "fg_color_error": 2.9260090430577597,
+      "psnr_db": 37.690401300678666,
       "source_sha": "596558b14cacee0d96f5e9d3942fd5731be49718"
     },
     {
@@ -432,8 +542,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 475480,
-      "mean_color_error": 5.100140032610736,
+      "crop_box": [
+        0,
+        16,
+        128,
+        132
+      ],
+      "palette_count": 120,
+      "packed_bytes": 579479,
+      "stream_bytes": 579239,
+      "mean_color_error": 1.6217164874076844,
+      "fg_color_error": 3.3121702035268146,
+      "psnr_db": 36.82104411472751,
       "source_sha": "2de1533cd0f2d7a72e0099f9ac6f816353f3912f"
     },
     {
@@ -468,8 +588,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 473673,
-      "mean_color_error": 5.136710245401651,
+      "crop_box": [
+        10,
+        17,
+        118,
+        130
+      ],
+      "palette_count": 120,
+      "packed_bytes": 396550,
+      "stream_bytes": 396310,
+      "mean_color_error": 1.4803982178370159,
+      "fg_color_error": 2.9554142435391744,
+      "psnr_db": 37.50934194757632,
       "source_sha": "822a7c41f795906ca46e2f1757c63e6633d39214"
     },
     {
@@ -504,8 +634,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 433230,
-      "mean_color_error": 4.591293344125376,
+      "crop_box": [
+        1,
+        10,
+        127,
+        137
+      ],
+      "palette_count": 120,
+      "packed_bytes": 503275,
+      "stream_bytes": 503035,
+      "mean_color_error": 1.3911034564177196,
+      "fg_color_error": 2.9311555087566377,
+      "psnr_db": 37.80240280509141,
       "source_sha": "915feb453f11f0267693109b3e847a850cdb1ec7"
     },
     {
@@ -540,8 +680,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 478267,
-      "mean_color_error": 5.246215453734985,
+      "crop_box": [
+        10,
+        17,
+        108,
+        129
+      ],
+      "palette_count": 120,
+      "packed_bytes": 372413,
+      "stream_bytes": 372173,
+      "mean_color_error": 1.523566535115242,
+      "fg_color_error": 3.0854923725128174,
+      "psnr_db": 37.125900463877514,
       "source_sha": "466044675ea20b863db850373aab8a6c2b7c11a8"
     },
     {
@@ -576,8 +726,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 525670,
-      "mean_color_error": 5.771235542182808,
+      "crop_box": [
+        0,
+        0,
+        128,
+        148
+      ],
+      "palette_count": 120,
+      "packed_bytes": 658356,
+      "stream_bytes": 658116,
+      "mean_color_error": 2.1122784366210303,
+      "fg_color_error": 3.3536252240339914,
+      "psnr_db": 35.6302843971552,
       "source_sha": "b578f4c951a11c3fe97bdbd609315d3e72fe6827"
     },
     {
@@ -612,8 +772,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 484697,
-      "mean_color_error": 5.283088606184309,
+      "crop_box": [
+        1,
+        0,
+        127,
+        147
+      ],
+      "palette_count": 120,
+      "packed_bytes": 652403,
+      "stream_bytes": 652163,
+      "mean_color_error": 1.647406095266342,
+      "fg_color_error": 3.1697007437547047,
+      "psnr_db": 37.006208119704766,
       "source_sha": "41c61429405139344b13875135468edb25b6f28e"
     },
     {
@@ -648,8 +818,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 466571,
-      "mean_color_error": 5.082803408877627,
+      "crop_box": [
+        2,
+        1,
+        125,
+        147
+      ],
+      "palette_count": 120,
+      "packed_bytes": 548347,
+      "stream_bytes": 548107,
+      "mean_color_error": 1.5579431454340618,
+      "fg_color_error": 3.1741111020247144,
+      "psnr_db": 37.07883291594985,
       "source_sha": "1a0586564e58e6a60e4f151d2bf161e975673e30"
     },
     {
@@ -684,8 +864,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 475004,
-      "mean_color_error": 5.196285689986862,
+      "crop_box": [
+        10,
+        5,
+        110,
+        142
+      ],
+      "palette_count": 120,
+      "packed_bytes": 589897,
+      "stream_bytes": 589657,
+      "mean_color_error": 1.685223255554835,
+      "fg_color_error": 3.3791420996189117,
+      "psnr_db": 36.48744853761429,
       "source_sha": "a76228cb5f42fa159e3ec565b8ef969a7d289dca"
     },
     {
@@ -720,8 +910,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 476775,
-      "mean_color_error": 5.075279625328453,
+      "crop_box": [
+        0,
+        17,
+        120,
+        130
+      ],
+      "palette_count": 120,
+      "packed_bytes": 465715,
+      "stream_bytes": 465475,
+      "mean_color_error": 1.4511205554008484,
+      "fg_color_error": 3.015560595194499,
+      "psnr_db": 37.491143114203204,
       "source_sha": "2e33efead726dff587fa0ca46adef5ecb5d0b7c9"
     },
     {
@@ -756,8 +956,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 498206,
-      "mean_color_error": 5.327538622606982,
+      "crop_box": [
+        0,
+        14,
+        126,
+        134
+      ],
+      "palette_count": 120,
+      "packed_bytes": 530213,
+      "stream_bytes": 529973,
+      "mean_color_error": 1.5902024060487747,
+      "fg_color_error": 3.0564468344052633,
+      "psnr_db": 37.071463038170485,
       "source_sha": "a3375c2980634529e84ba2ee61a57776ea8205e9"
     },
     {
@@ -792,8 +1002,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 476810,
-      "mean_color_error": 5.150595761777402,
+      "crop_box": [
+        11,
+        2,
+        111,
+        145
+      ],
+      "palette_count": 120,
+      "packed_bytes": 460933,
+      "stream_bytes": 460693,
+      "mean_color_error": 1.4775535811980565,
+      "fg_color_error": 2.9510841012001037,
+      "psnr_db": 37.33926080203246,
       "source_sha": "9f50ed6c3ba1a3f96b614e34ecaaf067ef6ab9cd"
     },
     {
@@ -828,8 +1048,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 475703,
-      "mean_color_error": 5.179188807948574,
+      "crop_box": [
+        8,
+        16,
+        112,
+        131
+      ],
+      "palette_count": 120,
+      "packed_bytes": 501098,
+      "stream_bytes": 500858,
+      "mean_color_error": 1.7373702297608058,
+      "fg_color_error": 3.5024312317371367,
+      "psnr_db": 36.22323627594689,
       "source_sha": "ffa2c36e86e9056a7e965c73364a50c1fd8bb192"
     },
     {
@@ -864,8 +1094,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 454418,
-      "mean_color_error": 4.812078142595721,
+      "crop_box": [
+        0,
+        10,
+        128,
+        138
+      ],
+      "palette_count": 120,
+      "packed_bytes": 449504,
+      "stream_bytes": 449264,
+      "mean_color_error": 1.3853298624356587,
+      "fg_color_error": 2.869574401775996,
+      "psnr_db": 37.841807572800555,
       "source_sha": "cae5ebbca8634591a49daf5f7a4bc56fa369a7bf"
     },
     {
@@ -900,8 +1140,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 457872,
-      "mean_color_error": 4.94703541432057,
+      "crop_box": [
+        0,
+        9,
+        128,
+        139
+      ],
+      "palette_count": 120,
+      "packed_bytes": 500686,
+      "stream_bytes": 500446,
+      "mean_color_error": 1.6817582209904989,
+      "fg_color_error": 3.358465007940928,
+      "psnr_db": 36.67332598275258,
       "source_sha": "01445f708db3e19b707e6d1609902dd4da9c0ade"
     },
     {
@@ -936,8 +1186,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 460925,
-      "mean_color_error": 5.007929804804805,
+      "crop_box": [
+        7,
+        17,
+        118,
+        131
+      ],
+      "palette_count": 120,
+      "packed_bytes": 508421,
+      "stream_bytes": 508181,
+      "mean_color_error": 1.7772984425226848,
+      "fg_color_error": 3.543497586250305,
+      "psnr_db": 36.2021726755033,
       "source_sha": "3a17ac14fba449e8d7bb0e0d38085825b068a9e1"
     },
     {
@@ -972,8 +1232,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 450932,
-      "mean_color_error": 4.713797537772147,
+      "crop_box": [
+        5,
+        17,
+        123,
+        131
+      ],
+      "palette_count": 120,
+      "packed_bytes": 501499,
+      "stream_bytes": 501259,
+      "mean_color_error": 1.4531901051600775,
+      "fg_color_error": 2.9529725154240927,
+      "psnr_db": 37.59646154388747,
       "source_sha": "ce8e8be3b7e5c0dfbdebf15f5a8fd70e2836ee0f"
     },
     {
@@ -1008,8 +1278,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 450323,
-      "mean_color_error": 4.900171558277027,
+      "crop_box": [
+        9,
+        18,
+        113,
+        129
+      ],
+      "palette_count": 120,
+      "packed_bytes": 503764,
+      "stream_bytes": 503524,
+      "mean_color_error": 1.5191230287154516,
+      "fg_color_error": 3.1290370722611747,
+      "psnr_db": 37.140299844121685,
       "source_sha": "ca07f8792572e3b182b2077b768fbcf9ece4ee91"
     },
     {
@@ -1044,8 +1324,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 472541,
-      "mean_color_error": 5.092161986204955,
+      "crop_box": [
+        10,
+        16,
+        108,
+        132
+      ],
+      "palette_count": 120,
+      "packed_bytes": 520266,
+      "stream_bytes": 520026,
+      "mean_color_error": 1.479238365093867,
+      "fg_color_error": 3.0755799253781637,
+      "psnr_db": 37.246715674247085,
       "source_sha": "c696cf2f61366cd9ba973aae1526dbf920c3d85d"
     },
     {
@@ -1080,8 +1370,18 @@
       ],
       "duration_ms": 10040,
       "frames": 120,
-      "packed_bytes": 474758,
-      "mean_color_error": 5.171292288382133,
+      "crop_box": [
+        0,
+        12,
+        128,
+        136
+      ],
+      "palette_count": 120,
+      "packed_bytes": 550442,
+      "stream_bytes": 550202,
+      "mean_color_error": 1.5351829320192336,
+      "fg_color_error": 2.9258443931738536,
+      "psnr_db": 37.301100512931676,
       "source_sha": "bbb9b8344e6c30579c967a27831ad85f19db1002"
     }
   ],
@@ -1091,7 +1391,13 @@
   "width": 128,
   "height": 148,
   "screen_y": 12,
-  "quality": 65,
+  "codec": "PETLZMA9",
+  "palette_colors": 120,
+  "sharpen_percent": 35,
+  "sharpen_threshold": 8,
+  "deadband_sq": 120,
+  "lzma_dict_size": 32768,
+  "lzma_props": 3,
   "camera_scale": 0.48,
   "source_anchor": [
     320.0,
@@ -1101,12 +1407,12 @@
     64.0,
     146.0
   ],
-  "pack_bytes": 14074204,
-  "pack_limit": 14548992,
-  "pack_crc32": "adaa6ea9",
-  "pack_sha256": "0ca8335edb380808f5256607eb2c217f530cb456beb0e3acce461e3d3d28dde6",
-  "max_jpeg_bytes": 5103,
-  "jpeg_prefix_bytes": 177,
-  "shared_prefix_saved_bytes": 637023,
-  "validation": "all JPEGs decoded; all CRCs, offsets and complete durations verified"
+  "pack_bytes": 15021789,
+  "pack_limit": 15073280,
+  "pack_crc32": "f8b490a1",
+  "pack_sha256": "2f15c62684de0f621e347adf68475f6103810a40ff367c22939696f73f5b5b07",
+  "avg_mean_color_error": 1.5567782767779295,
+  "avg_fg_color_error": 3.1276918159590825,
+  "avg_psnr_db": 37.141802036524574,
+  "validation": "all 30 LZMA1 streams decompressed; all 3600 frame CRCs, bounds, palettes and durations verified"
 }

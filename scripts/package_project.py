@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import lzma
 from pathlib import Path, PurePosixPath
 import re
 import struct
@@ -14,15 +15,22 @@ import zipfile
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-PROJECT = "deepseek_in_esp32s3"
-VERSION = "v7.1"
+PROJECT = "CheDock"
+VERSION = "v1.0"
 BASE_FILES = (
-    "README.md", ".gitignore", ".gitattributes", "ASSET_LICENSE.txt",
-    "actions.json", "partitions.csv", "pet_assets.h", "requirements-assets.txt",
-    "secrets.example.h", "build.ps1", "verify_device.ps1",
-    "tools/build_pet_assets.py", "tools/package_project.py",
+    "README.md", "CheDock_Architecture_Guide.md", "LICENSE", ".gitignore", ".gitattributes", "ASSET_LICENSE.txt",
+    "actions.json", "partitions.csv", "requirements-assets.txt", "secrets.example.h",
+    "src/core/event_bus.h", "src/core/lzma_stream.h",
+    "src/pet/pet_assets.h", "src/pet/pet_display.h", "src/pet/pet_hud.h",
+    "src/pet/pet_render.h", "src/pet/pet_balance.h", "src/pet/pet_engine.h",
+    "src/bridge/ncm_device_win11.c", "src/bridge/bridge_spool.h", "src/bridge/bridge_net.h",
+    "src/bridge/bridge_web.h", "src/bridge/usb_print_bridge.h",
+    "build.ps1",
+    "scripts/build_pet_assets.py", "scripts/package_project.py", "scripts/verify_device.ps1",
+    "scripts/bench_bridge.ps1", "scripts/setup_windows_printer_port.ps1",
     "generated/pet-assets.bin", "generated/asset-report.json", "generated/action-contact-sheet.png",
-    "docs/images/action-contact-sheet.png", "docs/validation/device-validation-v7_1.json",
+    "docs/images/action-contact-sheet.png",
+    "docs/validation/device-validation-v9_0.json", "docs/validation/bridge-benchmark-v9_0.json",
     "legacy/rgb565/README.md", "legacy/rgb565/convert.ps1", "legacy/rgb565/convert_frames.ps1",
     "legacy/rgb565/whale_frames.h", "legacy/rgb565/whale_girl.h",
 )
@@ -36,38 +44,55 @@ def sha256(data):
 def validate_assets(files, catalog):
     pack = files["generated/pet-assets.bin"]
     report = json.loads(files["generated/asset-report.json"])
-    magic, version, width, height, action_count, frame_count, length, crc, quality, prefix_size, prefix_crc, _ = struct.unpack("<8s10I16s", pack[:64])
-    if (magic, version, width, height, action_count, frame_count) != (b"PETMJPG8", 8, 128, 148, 30, 3600):
+    (magic, version, width, height, action_count, frame_count, length, crc,
+     dict_size, lzma_props, palette_max, _flags, _) = struct.unpack("<8s11I12s", pack[:64])
+    if (magic, version, width, height, action_count, frame_count) != (b"PETLZMA9", 9, 128, 148, 30, 3600):
         raise ValueError("Unexpected animation-pack format/dimensions/counts")
-    if length != len(pack) or len(pack) > 0xDE0000 or zlib.crc32(pack[64:]) != crc:
+    if length != len(pack) or len(pack) > 0xE60000 or (zlib.crc32(pack[64:]) & 0xFFFFFFFF) != crc:
         raise ValueError("Animation-pack length or CRC mismatch")
     if sha256(pack) != report["pack_sha256"]:
         raise ValueError("Animation pack does not match asset-report.json")
-    prefix = pack[64:64 + prefix_size]
-    if zlib.crc32(prefix) != prefix_crc:
-        raise ValueError("Shared JPEG prefix CRC mismatch")
-    header = files["pet_assets.h"].decode("utf-8")
-    records = re.findall(r"\{(\d+)u,\s*(\d+),\s*(\d+),\s*0x([0-9A-F]+)u\}", header)
-    if len(records) != frame_count:
+    header = files["src/pet/pet_assets.h"].decode("utf-8")
+    frames = re.findall(r"\{(\d+),\s*0x([0-9A-F]+)u\}", header)
+    if len(frames) != frame_count:
         raise ValueError("Frame-index count does not match the asset pack")
-    for offset, stored_length, delay, expected_crc in records:
-        offset, stored_length, delay = int(offset), int(stored_length), int(delay)
-        if offset < 64 + prefix_size or offset + stored_length > len(pack) or delay <= 0:
-            raise ValueError("Invalid frame boundary/duration")
-        jpeg = prefix + pack[offset:offset + stored_length]
-        if not jpeg.startswith(b"\xff\xd8") or not jpeg.endswith(b"\xff\xd9") or zlib.crc32(jpeg) != int(expected_crc, 16):
-            raise ValueError("Frame reconstruction/CRC failed")
+    actions = re.findall(
+        r'\{"([a-z0-9_]+)",\s*"[^"]*",\s*(\d+)u,\s*(\d+)u,\s*(\d+)u,\s*0x([0-9A-F]+)u,\s*(\d+),\s*(\d+),\s*(\d+)u,\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\}',
+        header,
+    )
+    if len(actions) != action_count:
+        raise ValueError("Action-index count does not match the asset pack")
+    val_filters = [{"id": lzma.FILTER_LZMA1, "dict_size": dict_size, "lc": lzma_props % 9, "lp": (lzma_props // 9) % 5, "pb": lzma_props // 45}]
+    for (_aid, pal_off, st_off, st_len, st_crc, first_f, fcount, _dur, pcount, _x, _y, cw, ch) in actions:
+        pal_off, st_off, st_len = int(pal_off), int(st_off), int(st_len)
+        first_f, fcount, pcount, cw, ch = int(first_f), int(fcount), int(pcount), int(cw), int(ch)
+        if pal_off < 64 or pal_off + pcount * 2 != st_off or st_off + st_len > len(pack):
+            raise ValueError("Invalid action boundary")
+        comp = pack[st_off:st_off + st_len]
+        if (zlib.crc32(comp) & 0xFFFFFFFF) != int(st_crc, 16):
+            raise ValueError("Action stream CRC failed")
+        raw = lzma.decompress(comp, format=lzma.FORMAT_RAW, filters=val_filters)
+        fbytes = cw * ch
+        if len(raw) != fbytes * fcount:
+            raise ValueError("Decompressed frame length mismatch")
+        for k in range(fcount):
+            delay, expected_crc = frames[first_f + k]
+            if int(delay) <= 0 or (zlib.crc32(raw[k * fbytes:(k + 1) * fbytes]) & 0xFFFFFFFF) != int(expected_crc, 16):
+                raise ValueError("Frame reconstruction/CRC failed")
     for action in catalog["actions"]:
         data = files[f"assets/pc2005/{action['id']}.webm"]
         digest = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
         if digest != action["webm"]["sha"]:
             raise ValueError("Source asset hash mismatch: " + action["id"])
-    proof = json.loads(files["docs/validation/device-validation-v7_1.json"].decode("utf-8-sig"))
+    proof = json.loads(files["docs/validation/device-validation-v9_0.json"].decode("utf-8-sig"))
     if proof["result"] != "PASS" or proof["asset_pack_sha256"] != report["pack_sha256"]:
         raise ValueError("Device-validation record belongs to a different asset pack")
+    bench = json.loads(files["docs/validation/bridge-benchmark-v9_0.json"].decode("utf-8-sig"))
+    if bench["result"] != "PASS" or bench.get("failures"):
+        raise ValueError("Bridge-benchmark validation record did not pass")
     return dict(actions=action_count, frames=frame_count, original_webm_files=len(catalog["actions"]),
-                pack_sha256=report["pack_sha256"], jpeg_quality=quality,
-                frame_checksums="PASS", source_checksums="PASS", device_record="PASS")
+                pack_sha256=report["pack_sha256"], codec="PETLZMA9", palette_colors=palette_max,
+                frame_checksums="PASS", source_checksums="PASS", device_record="PASS", bridge_record="PASS")
 
 
 def scan_credentials(files, reference):
