@@ -1,572 +1,582 @@
 {
-    "port":  "COM6",
-    "usb_cdc":  true,
-    "revision":  "9.0-dma-mmap-swar-bridge",
-    "result":  "PASS",
-    "actions":  30,
-    "rendered_frames":  3600,
-    "balance_ready":  false,
-    "balance_state":  "pending",
-    "allow_offline_balance":  true,
-    "max_render_ms_peak":  14,
-    "max_transition_step_ms_peak":  4,
-    "transition_elapsed_min_ms":  184,
-    "transition_elapsed_max_ms":  185,
-    "pre_status":  {
-                       "id":  "blue_whale",
-                       "frame":  41,
-                       "total_frames":  120,
-                       "balance":  "pending",
-                       "wifi":  3,
-                       "ip":  "192.168.1.119",
-                       "printer_ip":  "192.168.1.135",
-                       "printer_method":  "nvs",
-                       "jobs":  6,
-                       "ncm_rx_pkts":  11769,
-                       "ncm_rx_drops":  0,
-                       "ncm_tx_pkts":  12249,
-                       "ncm_tx_drops":  0,
-                       "heap_internal":  80496,
-                       "psram_free":  3929844,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-    "post_status":  {
-                        "id":  "lion",
-                        "frame":  1,
-                        "total_frames":  120,
-                        "balance":  "pending",
-                        "wifi":  3,
-                        "ip":  "192.168.1.119",
-                        "printer_ip":  "192.168.1.135",
-                        "printer_method":  "nvs",
-                        "jobs":  6,
-                        "ncm_rx_pkts":  11823,
-                        "ncm_rx_drops":  0,
-                        "ncm_tx_pkts":  12249,
-                        "ncm_tx_drops":  0,
-                        "heap_internal":  80496,
-                        "psram_free":  3933480,
-                        "max_render_ms":  10,
-                        "errors":  0
-                    },
-    "pre_perf":  {
-                     "decode_us":  8523,
-                     "blit_us":  379,
-                     "dma_sub_us":  0,
-                     "dma_wait_us":  0,
-                     "render_us":  8902,
-                     "max_render_ms":  11,
-                     "trans_step_us":  3401,
-                     "mmap":  1,
-                     "psram":  1,
-                     "heap_int":  80496,
-                     "heap_min":  80072,
-                     "psram_free":  3929844
-                 },
-    "post_perf":  {
-                      "decode_us":  10048,
-                      "blit_us":  368,
-                      "dma_sub_us":  0,
-                      "dma_wait_us":  0,
-                      "render_us":  4718,
-                      "max_render_ms":  10,
-                      "trans_step_us":  0,
-                      "mmap":  1,
-                      "psram":  1,
-                      "heap_int":  80496,
-                      "heap_min":  80072,
-                      "psram_free":  3933480
-                  },
-    "cycles":  [
-                   {
-                       "index":  0,
-                       "id":  "lion",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  12,
-                       "errors":  0
-                   },
-                   {
-                       "index":  1,
-                       "id":  "idle",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  10,
-                       "errors":  0
-                   },
-                   {
-                       "index":  2,
-                       "id":  "happy",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  3,
-                       "id":  "sleep",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  9,
-                       "errors":  0
-                   },
-                   {
-                       "index":  4,
-                       "id":  "alert",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  5,
-                       "id":  "cube",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  6,
-                       "id":  "hotpot",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  7,
-                       "id":  "blue_whale",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  8,
-                       "id":  "otaku_dance",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  9,
-                       "id":  "maid_dance",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  10,
-                       "id":  "swing_dance",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  11,
-                       "id":  "violin",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  12,
-                       "id":  "tail_drums",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  10,
-                       "errors":  0
-                   },
-                   {
-                       "index":  13,
-                       "id":  "spin",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  14,
-                       "id":  "pet_cat",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  10,
-                       "errors":  0
-                   },
-                   {
-                       "index":  15,
-                       "id":  "rocking_horse",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  14,
-                       "errors":  0
-                   },
-                   {
-                       "index":  16,
-                       "id":  "swing",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  12,
-                       "errors":  0
-                   },
-                   {
-                       "index":  17,
-                       "id":  "shuttlecock",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  18,
-                       "id":  "juggling",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  19,
-                       "id":  "card_magic",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  20,
-                       "id":  "gaming",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  12,
-                       "errors":  0
-                   },
-                   {
-                       "index":  21,
-                       "id":  "sneak_snack",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  22,
-                       "id":  "watermelon",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  10,
-                       "errors":  0
-                   },
-                   {
-                       "index":  23,
-                       "id":  "ghost",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  24,
-                       "id":  "gift",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  25,
-                       "id":  "pumpkin",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  26,
-                       "id":  "snowman",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  27,
-                       "id":  "red_envelope",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  10,
-                       "errors":  0
-                   },
-                   {
-                       "index":  28,
-                       "id":  "ice_cream",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   },
-                   {
-                       "index":  29,
-                       "id":  "fan",
-                       "rendered":  120,
-                       "total":  120,
-                       "elapsed_ms":  10040,
-                       "target_ms":  10040,
-                       "max_render_ms":  11,
-                       "errors":  0
-                   }
-               ],
-    "transitions":  [
-                        {
-                            "index":  0,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        },
-                        {
-                            "index":  1,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  2,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  3,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        },
-                        {
-                            "index":  4,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        },
-                        {
-                            "index":  5,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        },
-                        {
-                            "index":  6,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  7,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  8,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  9,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  10,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  11,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  12,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        },
-                        {
-                            "index":  13,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        },
-                        {
-                            "index":  14,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        },
-                        {
-                            "index":  15,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  16,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        },
-                        {
-                            "index":  17,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  18,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  19,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  20,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        },
-                        {
-                            "index":  21,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        },
-                        {
-                            "index":  22,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  23,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  24,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  25,
-                            "steps":  12,
-                            "elapsed_ms":  185,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  26,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        },
-                        {
-                            "index":  27,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  3
-                        },
-                        {
-                            "index":  28,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        },
-                        {
-                            "index":  29,
-                            "steps":  12,
-                            "elapsed_ms":  184,
-                            "max_step_ms":  4
-                        }
-                    ],
-    "camera_scale":  0.48,
-    "target_anchor":  [
-                          64.0,
-                          146.0
-                      ],
-    "screen_y":  12,
-    "asset_pack_sha256":  "2f15c62684de0f621e347adf68475f6103810a40ff367c22939696f73f5b5b07"
+  "port": "COM6",
+  "usb_cdc": true,
+  "revision": "1.0.1-split-dma",
+  "result": "PASS",
+  "actions": 30,
+  "dma_windows_minimum": 5837,
+  "dma_windows_completed": 6040,
+  "dma_splits_minimum": 1907,
+  "dma_splits_completed": 2006,
+  "rendered_frames": 3600.0,
+  "balance_ready": true,
+  "balance_state": "ready",
+  "allow_offline_balance": false,
+  "max_render_ms_peak": 14.0,
+  "max_transition_step_ms_peak": 4.0,
+  "transition_elapsed_min_ms": 184.0,
+  "transition_elapsed_max_ms": 185.0,
+  "pre_status": {
+    "id": "violin",
+    "frame": 33,
+    "total_frames": 120,
+    "balance": "ready",
+    "wifi": 3,
+    "printer_method": "nvs",
+    "jobs": 55,
+    "ncm_rx_pkts": 119567,
+    "ncm_rx_drops": 0,
+    "ncm_tx_pkts": 123629,
+    "ncm_tx_drops": 142,
+    "heap_internal": 81072,
+    "psram_free": 3910540,
+    "max_render_ms": 11,
+    "errors": 0
+  },
+  "post_status": {
+    "id": "lion",
+    "frame": 1,
+    "total_frames": 120,
+    "balance": "ready",
+    "wifi": 3,
+    "printer_method": "nvs",
+    "jobs": 55,
+    "ncm_rx_pkts": 119619,
+    "ncm_rx_drops": 0,
+    "ncm_tx_pkts": 123675,
+    "ncm_tx_drops": 142,
+    "heap_internal": 81072,
+    "psram_free": 3913444,
+    "max_render_ms": 10,
+    "errors": 0
+  },
+  "pre_perf": {
+    "decode_us": 10156,
+    "blit_us": 359,
+    "dma_sub_us": 328,
+    "dma_wait_us": 36,
+    "render_us": 10879,
+    "max_render_ms": 11,
+    "trans_step_us": 3389,
+    "mmap": 1,
+    "psram": 1,
+    "heap_int": 81072,
+    "heap_min": 22260,
+    "psram_free": 3910540,
+    "spi_errors": 0,
+    "hud_updates": 3335,
+    "dma_windows": 18455,
+    "dma_splits": 5215
+  },
+  "post_perf": {
+    "decode_us": 10033,
+    "blit_us": 370,
+    "dma_sub_us": 245,
+    "dma_wait_us": 31,
+    "render_us": 5213,
+    "max_render_ms": 10,
+    "trans_step_us": 3401,
+    "mmap": 1,
+    "psram": 1,
+    "heap_int": 81072,
+    "heap_min": 22260,
+    "psram_free": 3913444,
+    "spi_errors": 0,
+    "hud_updates": 3340,
+    "dma_windows": 24495,
+    "dma_splits": 7221
+  },
+  "cycles": [
+    {
+      "index": 0,
+      "id": "lion",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 13,
+      "errors": 0
+    },
+    {
+      "index": 1,
+      "id": "idle",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 2,
+      "id": "happy",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 3,
+      "id": "sleep",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 9,
+      "errors": 0
+    },
+    {
+      "index": 4,
+      "id": "alert",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 5,
+      "id": "cube",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 6,
+      "id": "hotpot",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 10,
+      "errors": 0
+    },
+    {
+      "index": 7,
+      "id": "blue_whale",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 12,
+      "errors": 0
+    },
+    {
+      "index": 8,
+      "id": "otaku_dance",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 9,
+      "id": "maid_dance",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 10,
+      "id": "swing_dance",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 11,
+      "id": "violin",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 12,
+      "id": "tail_drums",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 10,
+      "errors": 0
+    },
+    {
+      "index": 13,
+      "id": "spin",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 12,
+      "errors": 0
+    },
+    {
+      "index": 14,
+      "id": "pet_cat",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 10,
+      "errors": 0
+    },
+    {
+      "index": 15,
+      "id": "rocking_horse",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 14,
+      "errors": 0
+    },
+    {
+      "index": 16,
+      "id": "swing",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 13,
+      "errors": 0
+    },
+    {
+      "index": 17,
+      "id": "shuttlecock",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 12,
+      "errors": 0
+    },
+    {
+      "index": 18,
+      "id": "juggling",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 19,
+      "id": "card_magic",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 20,
+      "id": "gaming",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 12,
+      "errors": 0
+    },
+    {
+      "index": 21,
+      "id": "sneak_snack",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 22,
+      "id": "watermelon",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 23,
+      "id": "ghost",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 24,
+      "id": "gift",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 12,
+      "errors": 0
+    },
+    {
+      "index": 25,
+      "id": "pumpkin",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 26,
+      "id": "snowman",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 27,
+      "id": "red_envelope",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 10,
+      "errors": 0
+    },
+    {
+      "index": 28,
+      "id": "ice_cream",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    },
+    {
+      "index": 29,
+      "id": "fan",
+      "rendered": 120,
+      "total": 120,
+      "elapsed_ms": 10040,
+      "target_ms": 10040,
+      "max_render_ms": 11,
+      "errors": 0
+    }
+  ],
+  "transitions": [
+    {
+      "index": 0,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 1,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 2,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 3,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 4
+    },
+    {
+      "index": 4,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 4
+    },
+    {
+      "index": 5,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 6,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 7,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 8,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 9,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 10,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 11,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 12,
+      "steps": 12,
+      "elapsed_ms": 185,
+      "max_step_ms": 3
+    },
+    {
+      "index": 13,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 14,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 15,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 16,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 17,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 18,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 19,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 20,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 21,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 22,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 4
+    },
+    {
+      "index": 23,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 24,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 25,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 26,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 27,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    },
+    {
+      "index": 28,
+      "steps": 12,
+      "elapsed_ms": 185,
+      "max_step_ms": 3
+    },
+    {
+      "index": 29,
+      "steps": 12,
+      "elapsed_ms": 184,
+      "max_step_ms": 3
+    }
+  ],
+  "camera_scale": 0.48,
+  "target_anchor": [
+    64.0,
+    146.0
+  ],
+  "screen_y": 12,
+  "asset_pack_sha256": "2f15c62684de0f621e347adf68475f6103810a40ff367c22939696f73f5b5b07",
+  "build_id": "837d65a5f450",
+  "scope": "DMA counters are deltas over the validation window including HUD and the transitions at test boundaries. Cumulative NCM drops predate this run; see usb-recovery.json."
 }

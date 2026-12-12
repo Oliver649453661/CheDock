@@ -71,6 +71,7 @@ function Parse-PerfLine {
     return $obj
 }
 
+. (Join-Path $PSScriptRoot 'bridge_http.ps1')
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $logDir = Join-Path $repoRoot '.build'
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
@@ -96,6 +97,11 @@ $postStatus = $null
 $prePerf = $null
 $postPerf = $null
 
+$buildId = $null
+if ($resolved.IsUsbCdc) {
+    try { $buildId = (Get-CheDockStatus '172.31.247.1').build_id }
+    catch { Write-Warning 'USB status is unavailable. Recording serial-only validation.' }
+}
 $devicePort = [System.IO.Ports.SerialPort]::new($Port, 115200)
 $devicePort.DtrEnable = $useDtrRts
 $devicePort.RtsEnable = $useDtrRts
@@ -190,7 +196,8 @@ try {
 
     if (!$done) { throw 'Timed out before all 30 complete actions were verified' }
 
-    # Capture post-soak status & perf snapshots for heap/DMA verification.
+    # Let the last transfer complete and the next transition publish its counters.
+    Start-Sleep -Milliseconds 350
     $devicePort.Write("?`n?V`n")
     $postSw = [System.Diagnostics.Stopwatch]::StartNew()
     $gotPostStatus = $false
@@ -206,6 +213,7 @@ try {
             if ($parsedStatus) {
                 $postStatus = $parsedStatus
                 $gotPostStatus = $true
+                $balanceState = $parsedStatus.balance
                 if ($parsedStatus.balance -eq 'ready') { $balanceSeen = $true }
             }
         }
@@ -218,6 +226,30 @@ try {
         }
     }
 
+    if (!$preStatus -or !$prePerf -or !$gotPostStatus -or !$gotPostPerf) {
+        throw 'Missing serial telemetry at the start or end of the test.'
+    }
+    if (!$postPerf.mmap -or !$postPerf.psram -or $postPerf.spi_errors -or $postStatus.errors -or
+        $postStatus.ncm_rx_drops -ne $preStatus.ncm_rx_drops -or
+        $postStatus.ncm_tx_drops -ne $preStatus.ncm_tx_drops) {
+        throw 'DMA / PSRAM / decoder or NCM telemetry failed. See validation log.'
+    }
+    # Each transition step sends the full 128x148 frame. Frame 1 onward
+    # uses the action crop. Count returned pixel transactions, not decode calls.
+    $minSplits = 0
+    $minWindows = 0
+    foreach ($action in $expected.actions) {
+        $cropBytes = [int]$action.crop_box[2] * [int]$action.crop_box[3] * 2
+        $minSplits += $ExpectedTransitionSteps
+        if ($cropBytes -gt 32764) { $minSplits += [int]$action.frames - 1 }
+        $minWindows += $ExpectedTransitionSteps + [int]$action.frames - 1
+    }
+    $minWindows += $minSplits
+    $windows = $postPerf.dma_windows - $prePerf.dma_windows
+    $splits = $postPerf.dma_splits - $prePerf.dma_splits
+    if ($windows -lt $minWindows -or $splits -lt $minSplits) {
+        throw "Missing DMA completions. Windows $windows/$minWindows, split transfers $splits/$minSplits."
+    }
     if (!$balanceSeen -and !$AllowOfflineBalance) {
         throw "All animations passed, but balance display was never ready (state=$balanceState; pass -AllowOfflineBalance on offline lab Wi-Fi)"
     }
@@ -232,9 +264,14 @@ try {
     $record = [ordered]@{
         port = $Port
         usb_cdc = $resolved.IsUsbCdc
-        revision = '9.0-dma-mmap-swar-bridge'
+        revision = '1.0.1-split-dma'
+        build_id = $buildId
         result = 'PASS'
         actions = $cycles.Count
+        dma_windows_minimum = $minWindows
+        dma_windows_completed = $windows
+        dma_splits_minimum = $minSplits
+        dma_splits_completed = $splits
         rendered_frames = ($cycleArr | Measure-Object -Property rendered -Sum).Sum
         balance_ready = $balanceSeen
         balance_state = $balanceState

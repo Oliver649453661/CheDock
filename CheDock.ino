@@ -76,7 +76,7 @@ void printStatus(Stream& out) {
 }
 
 void printPerf(Stream& out) {
-  char line[224];
+  char line[320];
   gPetEngine.formatPerfLine(line, sizeof(line));
   bool locked = gLogMutex && (xSemaphoreTake(gLogMutex, pdMS_TO_TICKS(50)) == pdTRUE);
   out.println(line);
@@ -116,7 +116,9 @@ void handleCommandStream(Stream& stream, CommandChannel& ch) {
       usb_persist_restart(RESTART_BOOTLOADER);
     } else if (c == '\n' || c == '\r') {
       ch.buf[ch.len] = '\0';
-      if (ch.len > 1u && (ch.buf[0] == 'P' || ch.buf[0] == 'F')) {
+      if (ch.len == 1u && ch.buf[0] == 'U') {
+        if (!PrintBridge::requestUsbReconnect()) stream.println("[bridge] USB reconnect refused while busy");
+      } else if (ch.len > 1u && (ch.buf[0] == 'P' || ch.buf[0] == 'F')) {
         char* end = nullptr;
         long index = strtol(ch.buf + 1, &end, 10);
         if (end && *end == '\0' && index >= 0 && index < PET_ACTION_COUNT) {
@@ -137,7 +139,7 @@ void handleCommandStream(Stream& stream, CommandChannel& ch) {
 void setup() {
   Serial.begin(115200);
   gLogMutex = xSemaphoreCreateMutexStatic(&gLogMutexBuf);
-  Serial.println("\n=== CheDock v1.0 (PET v9.0): SPI2-GDMA + mmap-LZMA1 + 60Hz SWAR + USB-NCM Print Bridge ===");
+  Serial.printf("\n=== CheDock v%s (PET v9.0): SPI2-GDMA + mmap-LZMA1 + 60Hz SWAR + USB-NCM Print Bridge ===\n", PrintBridge::kFirmwareVersion);
 
   PetBus::init();
 
@@ -158,7 +160,7 @@ void setup() {
   WiFi.setSleep(false);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
 
-  if (!PrintBridge::begin()) {
+  if (!usbOk || !PrintBridge::begin()) {
     Serial.println("[bridge] worker could not start");
   }
 

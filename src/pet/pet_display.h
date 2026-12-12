@@ -10,6 +10,7 @@
 #include <driver/spi_master.h>
 #include <esp_attr.h>
 #include <esp_heap_caps.h>
+#include <hal/spi_ll.h>
 #include <esp_timer.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -34,7 +35,11 @@ public:
   static constexpr uint16_t kWidth = 128;
   static constexpr uint16_t kHeight = 160;
   static constexpr int kSpiClockHz = 40000000;  // 80MHz APB / 2, verified rock-solid on ST7735S
-  static constexpr size_t kMaxFrameBytes = static_cast<size_t>(kWidth) * kHeight * 2u;
+  static constexpr size_t kMaxTransferBytes = (SPI_LL_DMA_MAX_BIT_LEN / 8u) - 4u;
+  static constexpr uint16_t kSplitRows = kHeight / 2;
+  static constexpr uint8_t kWindowTransactions = 6;
+  static_assert(kWidth * (kHeight - kSplitRows) * sizeof(uint16_t) <= kMaxTransferBytes);
+  static_assert(kSplitRows % 2 == 0, "Stripe offsets must be word-aligned for odd widths");
 
   bool begin() {
     if (ready_) return true;
@@ -45,7 +50,7 @@ public:
     io.pull_up_en = GPIO_PULLUP_DISABLE;
     io.pull_down_en = GPIO_PULLDOWN_DISABLE;
     io.intr_type = GPIO_INTR_DISABLE;
-    if (gpio_config(&io) != ESP_OK) return false;
+    if (!check(gpio_config(&io), 1)) return false;
     gpio_set_level(static_cast<gpio_num_t>(kPinDc), 1);
     gpio_set_level(static_cast<gpio_num_t>(kPinRst), 1);
 
@@ -59,13 +64,13 @@ public:
     buscfg.data5_io_num = -1;
     buscfg.data6_io_num = -1;
     buscfg.data7_io_num = -1;
-    buscfg.max_transfer_sz = static_cast<int>(kMaxFrameBytes);
+    buscfg.max_transfer_sz = static_cast<int>(kMaxTransferBytes);
     buscfg.flags = SPICOMMON_BUSFLAG_MASTER;
     buscfg.isr_cpu_id = ESP_INTR_CPU_AFFINITY_1;  // Keep SPI2 GDMA IRQ off Core 0
     buscfg.intr_flags = 0;  // CONFIG_SPI_MASTER_ISR_IN_IRAM is OFF in Arduino qio_opi SDK
 
     esp_err_t err = spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO);
-    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return false;
+    if (!check(err, 2)) return false;
 
     spi_device_interface_config_t devcfg{};
     devcfg.mode = 0;
@@ -73,14 +78,14 @@ public:
     devcfg.clock_speed_hz = kSpiClockHz;
     devcfg.spics_io_num = kPinCs;
     devcfg.flags = SPI_DEVICE_NO_DUMMY;
-    devcfg.queue_size = 8;
+    devcfg.queue_size = 2 * kWindowTransactions;
     devcfg.pre_cb = petDisplaySpiPreCb;
     devcfg.post_cb = nullptr;
 
-    if (spi_bus_add_device(SPI2_HOST, &devcfg, &dev_) != ESP_OK) return false;
+    if (!check(spi_bus_add_device(SPI2_HOST, &devcfg, &dev_), 3)) return false;
 
     hardwareReset();
-    initSt7735BlackTabRot0();
+    if (!initSt7735BlackTabRot0()) return false;
     ready_ = true;
     return true;
   }
@@ -91,7 +96,15 @@ public:
     int64_t t0 = esp_timer_get_time();
     while (inFlight_ > 0u) {
       spi_transaction_t* rtrans = nullptr;
-      spi_device_get_trans_result(dev_, &rtrans, portMAX_DELAY);
+      if (!check(spi_device_get_trans_result(dev_, &rtrans, portMAX_DELAY), 4)) {
+        ready_ = false;
+        break;
+      }
+      if (rtrans == &txPool_[kWindowTransactions - 1]) completedWindows_++;
+      if (rtrans == &txPool_[2 * kWindowTransactions - 1]) {
+        completedWindows_++;
+        completedSplits_++;
+      }
       inFlight_--;
     }
     int64_t dt = esp_timer_get_time() - t0;
@@ -104,61 +117,26 @@ public:
                        const uint16_t* pixelsBE, size_t byteLen,
                        uint32_t* outWaitUs = nullptr, uint32_t* outSubmitUs = nullptr) {
     if (!ready_ || !pixelsBE || w == 0u || h == 0u || byteLen == 0u) return false;
-    if (x + w > kWidth || y + h > kHeight) return false;
+    if (x + w > kWidth || y + h > kHeight || byteLen != static_cast<size_t>(w) * h * sizeof(uint16_t)) return false;
 
     uint32_t wUs = waitDone();
+    if (!ready_) return false;
     if (outWaitUs) *outWaitUs = wUs;
 
     int64_t t0 = esp_timer_get_time();
-    const uint16_t x1 = static_cast<uint16_t>(x + w - 1u);
-    const uint16_t y1 = static_cast<uint16_t>(y + h - 1u);
-
-    memset(txPool_, 0, sizeof(txPool_));
-
-    // 0: CASET command (DC=0)
-    txPool_[0].flags = SPI_TRANS_USE_TXDATA;
-    txPool_[0].length = 8u;
-    txPool_[0].tx_data[0] = 0x2Au;
-    txPool_[0].user = reinterpret_cast<void*>(0);
-
-    // 1: CASET args (DC=1)
-    txPool_[1].flags = SPI_TRANS_USE_TXDATA;
-    txPool_[1].length = 32u;
-    txPool_[1].tx_data[0] = static_cast<uint8_t>(x >> 8);
-    txPool_[1].tx_data[1] = static_cast<uint8_t>(x & 0xFFu);
-    txPool_[1].tx_data[2] = static_cast<uint8_t>(x1 >> 8);
-    txPool_[1].tx_data[3] = static_cast<uint8_t>(x1 & 0xFFu);
-    txPool_[1].user = reinterpret_cast<void*>(1);
-
-    // 2: RASET command (DC=0)
-    txPool_[2].flags = SPI_TRANS_USE_TXDATA;
-    txPool_[2].length = 8u;
-    txPool_[2].tx_data[0] = 0x2Bu;
-    txPool_[2].user = reinterpret_cast<void*>(0);
-
-    // 3: RASET args (DC=1)
-    txPool_[3].flags = SPI_TRANS_USE_TXDATA;
-    txPool_[3].length = 32u;
-    txPool_[3].tx_data[0] = static_cast<uint8_t>(y >> 8);
-    txPool_[3].tx_data[1] = static_cast<uint8_t>(y & 0xFFu);
-    txPool_[3].tx_data[2] = static_cast<uint8_t>(y1 >> 8);
-    txPool_[3].tx_data[3] = static_cast<uint8_t>(y1 & 0xFFu);
-    txPool_[3].user = reinterpret_cast<void*>(1);
-
-    // 4: RAMWR command (DC=0)
-    txPool_[4].flags = SPI_TRANS_USE_TXDATA;
-    txPool_[4].length = 8u;
-    txPool_[4].tx_data[0] = 0x2Cu;
-    txPool_[4].user = reinterpret_cast<void*>(0);
-
-    // 5: Pixel payload via GDMA (DC=1)
-    txPool_[5].flags = 0u;
-    txPool_[5].length = byteLen * 8u;
-    txPool_[5].tx_buffer = pixelsBE;
-    txPool_[5].user = reinterpret_cast<void*>(1);
-
-    for (uint8_t i = 0u; i < 6u; i++) {
-      if (spi_device_queue_trans(dev_, &txPool_[i], portMAX_DELAY) != ESP_OK) {
+    // ESP32-S3 MS_DATA_BITLEN is 18 bits. The bus descriptor chain alone
+    // cannot raise the 32 KiB transaction ceiling. Reissue CASET/RASET/RAMWR
+    // for each stripe so a CS edge never depends on controller continuation.
+    const bool split = byteLen > kMaxTransferBytes;
+    const uint16_t firstRows = split ? kSplitRows : h;
+    prepareWindow(txPool_, x, y, w, firstRows, pixelsBE);
+    if (split) {
+      prepareWindow(txPool_ + kWindowTransactions, x, y + firstRows, w, h - firstRows,
+                    pixelsBE + static_cast<size_t>(firstRows) * w);
+    }
+    const uint8_t count = split ? 2u * kWindowTransactions : kWindowTransactions;
+    for (uint8_t i = 0u; i < count; i++) {
+      if (!check(spi_device_queue_trans(dev_, &txPool_[i], portMAX_DELAY), 10 + i)) {
         waitDone();
         return false;
       }
@@ -191,12 +169,44 @@ public:
   }
 
   bool isReady() const { return ready_; }
+  uint32_t fault() const { return fault_; }
+  uint32_t completedWindows() const { return completedWindows_; }
+  uint32_t completedSplits() const { return completedSplits_; }
 
 private:
+  uint32_t fault_ = 0;
+  bool check(esp_err_t result, uint16_t stage) {
+    if (result == ESP_OK) return true;
+    if (!fault_) fault_ = (static_cast<uint32_t>(stage) << 16) | (result & 0xffffu);
+    return false;
+  }
   spi_device_handle_t dev_ = nullptr;
-  spi_transaction_t txPool_[6]{};  // Persistent internal-DRAM descriptors (never stack)
+  spi_transaction_t txPool_[2 * kWindowTransactions]{};  // Persistent internal-DRAM descriptors
+  uint32_t completedWindows_ = 0;
+  uint32_t completedSplits_ = 0;
   uint8_t inFlight_ = 0;
   bool ready_ = false;
+
+  static void prepareWindow(spi_transaction_t* tx, uint16_t x, uint16_t y, uint16_t w, uint16_t h,
+                            const uint16_t* pixels) {
+    memset(tx, 0, kWindowTransactions * sizeof(*tx));
+    // Short commands and coordinates live inside each queued descriptor.
+    for (uint8_t i = 0; i < 5; i++) {
+      tx[i].flags = SPI_TRANS_USE_TXDATA;
+      tx[i].length = (i & 1u) ? 32u : 8u;
+      tx[i].user = reinterpret_cast<void*>(static_cast<uintptr_t>(i & 1u));
+    }
+    tx[0].tx_data[0] = 0x2A;  // CASET
+    tx[1].tx_data[1] = static_cast<uint8_t>(x);
+    tx[1].tx_data[3] = static_cast<uint8_t>(x + w - 1u);
+    tx[2].tx_data[0] = 0x2B;  // RASET
+    tx[3].tx_data[1] = static_cast<uint8_t>(y);
+    tx[3].tx_data[3] = static_cast<uint8_t>(y + h - 1u);
+    tx[4].tx_data[0] = 0x2C;  // RAMWR
+    tx[5].length = static_cast<size_t>(w) * h * 16u;
+    tx[5].tx_buffer = pixels;
+    tx[5].user = reinterpret_cast<void*>(1);
+  }
 
   void hardwareReset() {
     gpio_set_level(static_cast<gpio_num_t>(kPinRst), 1);
@@ -207,16 +217,20 @@ private:
     vTaskDelay(pdMS_TO_TICKS(120));
   }
 
-  void sendCmdSync(uint8_t cmd, const uint8_t* args = nullptr, size_t argLen = 0) {
+  bool sendCmdSync(uint8_t cmd, const uint8_t* args = nullptr, size_t argLen = 0) {
     waitDone();
     spi_transaction_t t{};
     t.flags = SPI_TRANS_USE_TXDATA;
     t.length = 8u;
     t.tx_data[0] = cmd;
     t.user = reinterpret_cast<void*>(0);
-    spi_device_polling_transmit(dev_, &t);
+    if (!check(spi_device_transmit(dev_, &t), 0x100u | cmd)) return false;
 
     if (args && argLen > 0u) {
+      // The command table is in mapped flash. Long arguments need an
+      // aligned DMA-capable source until the synchronous transaction returns.
+      alignas(4) uint8_t data[16]{};
+      if (argLen > sizeof(data)) return check(ESP_ERR_INVALID_SIZE, 0x200u | cmd);
       spi_transaction_t d{};
       d.length = argLen * 8u;
       d.user = reinterpret_cast<void*>(1);
@@ -224,13 +238,15 @@ private:
         d.flags = SPI_TRANS_USE_TXDATA;
         memcpy(d.tx_data, args, argLen);
       } else {
-        d.tx_buffer = args;
+        memcpy(data, args, argLen);
+        d.tx_buffer = data;
       }
-      spi_device_polling_transmit(dev_, &d);
+      if (!check(spi_device_transmit(dev_, &d), 0x200u | cmd)) return false;
     }
+    return true;
   }
 
-  void runCmdTable(const uint8_t* addr) {
+  bool runCmdTable(const uint8_t* addr) {
     constexpr uint8_t kDelayFlag = 0x80u;
     uint8_t numCommands = *addr++;
     while (numCommands--) {
@@ -238,7 +254,7 @@ private:
       uint8_t numArgs = *addr++;
       bool hasDelay = (numArgs & kDelayFlag) != 0u;
       numArgs &= ~kDelayFlag;
-      sendCmdSync(cmd, numArgs ? addr : nullptr, numArgs);
+      if (!sendCmdSync(cmd, numArgs ? addr : nullptr, numArgs)) return false;
       addr += numArgs;
       if (hasDelay) {
         uint16_t ms = *addr++;
@@ -246,10 +262,11 @@ private:
         vTaskDelay(pdMS_TO_TICKS(ms));
       }
     }
+    return true;
   }
 
   // Exact Adafruit_ST7735::initR(INITR_BLACKTAB) + setRotation(0) sequence.
-  void initSt7735BlackTabRot0() {
+  bool initSt7735BlackTabRot0() {
     static const uint8_t kRcmd1[] = {
       15,
       0x01, 0x80, 150,                          // SWRESET + 150ms
@@ -282,10 +299,8 @@ private:
       0x13, 0x80, 10,                           // NORON + 10ms
       0x29, 0x80, 100                           // DISPON + 100ms
     };
-    runCmdTable(kRcmd1);
-    runCmdTable(kRcmd2Red);
-    runCmdTable(kRcmd3);
     const uint8_t madctl = 0xC0u;
-    sendCmdSync(0x36u, &madctl, 1u);
+    return runCmdTable(kRcmd1) && runCmdTable(kRcmd2Red) &&
+           runCmdTable(kRcmd3) && sendCmdSync(0x36u, &madctl, 1u);
   }
 };

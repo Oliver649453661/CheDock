@@ -2,6 +2,7 @@
 
 #include "bridge_net.h"
 #include "bridge_web.h"
+#include "ncm_recovery.h"
 
 namespace PrintBridge {
 
@@ -10,6 +11,50 @@ namespace detail {
 inline void startAllListenersInTcpip(void* /*arg*/) {
   startBridgeListenersInTcpip(nullptr);
   web::startHttpListenerInTcpip(nullptr);
+}
+
+// Runs on tiT with admission paused. Never replay a partial job on recovery.
+// Fully spooled RAW jobs keep draining to the Wi-Fi printer independently.
+inline void prepareUsbRecoveryInTcpip(void* arg) {
+  bool manual = *static_cast<bool*>(arg);
+  if (!manual) {
+    ncm_diag_t d{};
+    ncm_get_diag(&d);
+    if (!tud_ready() || !d.data_active || d.tx_inf < 0 || d.tx_q < 0 || !d.ep_in_busy) return;
+  }
+  if (manual && (gPcPcb || gPrnPcb || gSpooler.hasActiveJob() || gIppPcPcb)) return;
+  gUsbCycling.store(true);
+  if (gIppPcPcb) closeIppSession(true);
+  if (gPcPcb) abortPcIngest(nullptr, "usb_interrupted");
+  for (auto& c : web::gHttpConns) {
+    if (c.active) web::closeHttpConn(&c, true);
+  }
+}
+
+inline void superviseUsbLink(NcmRecovery& monitor, uint32_t now) {
+  ncm_diag_t diag{};
+  ncm_get_diag(&diag);
+  bool ready = tud_ready() && ncm_link_active();
+  bool blocked = diag.tx_inf >= 0 && diag.tx_q >= 0 && diag.ep_in_busy;
+  bool stalled = monitor.sample(now, ready, blocked, diag.in_cb, gTxTimeouts.load(), diag.set_itf);
+  bool manual = gUsbReconnectRequested.exchange(false);
+  if (!stalled && !manual) return;
+  if (!ready || tcpip_callback_wait(prepareUsbRecoveryInTcpip, &manual) != ERR_OK || !gUsbCycling.load()) return;
+
+  // Only re-enumerate this board. The ESP, Wi-Fi and display stay up. Never
+  // wait for a USB transfer from inside a USB or lwIP callback.
+  Serial.printf("[ncm] USB reconnect (%s) in=%lu timeouts=%lu\n",
+                manual ? "serial" : "stalled", static_cast<unsigned long>(diag.in_cb),
+                static_cast<unsigned long>(gTxTimeouts.load()));
+  monitor.resetAt(now);
+  if (tud_disconnect()) {
+    vTaskDelay(pdMS_TO_TICKS(350));
+    if (tud_connect()) {
+      if (manual) gUsbManualReconnects.fetch_add(1);
+      else gUsbRecoveries.fetch_add(1);
+    }
+  }
+  gUsbCycling.store(false);
 }
 
 inline void bridgeCtrlTask(void* /*param*/) {
@@ -29,6 +74,7 @@ inline void bridgeCtrlTask(void* /*param*/) {
   uint32_t lastMetricsAt = millis();
   bool initialDiscoverDone = false;
   bool cdcDiagLogged = false;
+  NcmRecovery usbMonitor;
 
   {
     char dline[224];
@@ -40,6 +86,8 @@ inline void bridgeCtrlTask(void* /*param*/) {
     // Wait up to 200 ms (5 Hz metrics/HUD cadence) or wake immediately on bridge events.
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(200));
     uint32_t now = millis();
+
+    superviseUsbLink(usbMonitor, now);
 
     // Handle deferred remote reboot (after HTTP 200 response finishes flushing).
     uint8_t rebootMode = gPendingRebootMode.exchange(0u, std::memory_order_acq_rel);

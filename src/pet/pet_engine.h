@@ -89,30 +89,29 @@ public:
     }
     psramActive_ = (transFromLE_ != nullptr && transToLE_ != nullptr);
 
-    if (!display_.begin()) {
-      logf("[error] ST7735S SPI2 GDMA init failed");
-      return false;
-    }
+    if (!display_.begin()) return displayFault();
 
     // Crisp splash screen without Adafruit_GFX.
     memset(hudDmaBuf_, 0, PetHud::kHudBytes);
     memset(petDmaBuf_, 0, PetRender::kPetBytes);
     PetHud::drawCenteredTextBE(petDmaBuf_, PetRender::kPetWidth, PetRender::kPetHeight,
                                64, "waking up...", PetHud::kColNormal);
-    display_.pushWindowAsync(0, 0, PetHud::kHudWidth, PetHud::kHudHeight,
-                             hudDmaBuf_, PetHud::kHudBytes);
-    display_.pushWindowAsync(0, kPetY, PetRender::kPetWidth, PetRender::kPetHeight,
-                             petDmaBuf_, PetRender::kPetBytes);
+    if (!display_.pushWindowAsync(0, 0, PetHud::kHudWidth, PetHud::kHudHeight,
+                                  hudDmaBuf_, PetHud::kHudBytes) ||
+        !display_.pushWindowAsync(0, kPetY, PetRender::kPetWidth, PetRender::kPetHeight,
+                                  petDmaBuf_, PetRender::kPetBytes)) return displayFault();
     display_.waitDone();
+    if (!display_.isReady()) return displayFault();
 
     playbackOk_ = loadAssets();
     if (!playbackOk_) {
       memset(petDmaBuf_, 0, PetRender::kPetBytes);
       PetHud::drawCenteredTextBE(petDmaBuf_, PetRender::kPetWidth, PetRender::kPetHeight,
                                  58, "assets not ready", PetHud::kColCrit);
-      display_.pushWindowAsync(0, kPetY, PetRender::kPetWidth, PetRender::kPetHeight,
-                               petDmaBuf_, PetRender::kPetBytes);
+      if (!display_.pushWindowAsync(0, kPetY, PetRender::kPetWidth, PetRender::kPetHeight,
+                                    petDmaBuf_, PetRender::kPetBytes)) return displayFault();
       display_.waitDone();
+      if (!display_.isReady()) return displayFault();
     }
 
     fillBag(kActionLion);
@@ -135,7 +134,7 @@ public:
     snprintf(dst, dstLen,
              "[perf] decode_us=%lu blit_us=%lu dma_sub_us=%lu dma_wait_us=%lu render_us=%lu "
              "max_render_ms=%lu trans_step_us=%lu mmap=%d psram=%d heap_int=%lu heap_min=%lu "
-             "psram_free=%lu",
+             "psram_free=%lu spi_errors=%lu hud_updates=%lu dma_windows=%lu dma_splits=%lu",
              static_cast<unsigned long>(t.lastDecodeUs),
              static_cast<unsigned long>(t.lastBlitUs),
              static_cast<unsigned long>(t.lastDmaSubmitUs),
@@ -147,7 +146,11 @@ public:
              t.psramActive ? 1 : 0,
              static_cast<unsigned long>(t.freeInternalHeap),
              static_cast<unsigned long>(t.minFreeInternalHeap),
-             static_cast<unsigned long>(t.freePsram));
+             static_cast<unsigned long>(t.freePsram),
+             static_cast<unsigned long>(t.displayErrors),
+             static_cast<unsigned long>(t.hudUpdates),
+             static_cast<unsigned long>(t.dmaWindows),
+             static_cast<unsigned long>(t.dmaSplits));
   }
 
 private:
@@ -197,6 +200,7 @@ private:
   uint32_t lastDmaSubUs_ = 0;
   uint32_t lastDmaWaitUs_ = 0;
   uint32_t decodeErrors_ = 0;
+  uint32_t displayErrors_ = 0;
   uint32_t totalCycles_ = 0;
 
   // Action bag / queue / test mode (all zero-initialized so gPetEngine stays in .bss, 0 B in Flash).
@@ -336,6 +340,14 @@ private:
     return true;
   }
 
+  bool displayFault() {
+    displayErrors_++;
+    playbackOk_ = transitionActive_ = false;
+    logf("[error] ST7735S SPI2 fault=%08lx", static_cast<unsigned long>(display_.fault()));
+    publishTelemetry();
+    return false;
+  }
+
   bool startAction(uint8_t index) {
     if (index >= PET_ACTION_COUNT) return false;
 
@@ -412,12 +424,13 @@ private:
     } else {
       // Boot frame 0 (or non-PSRAM fallback): push full black-padded 128x148 before dirty-rect.
       uint32_t waitUs = display_.waitDone();
+      if (!display_.isReady()) return displayFault();
       int64_t b0 = esp_timer_get_time();
       PetRender::blitFullFrameBE(frameIdxBuf_, petDmaBuf_, act.x, act.y, act.w, act.h, palBE_);
       uint32_t blitUs = static_cast<uint32_t>(esp_timer_get_time() - b0);
       uint32_t w2 = 0, subUs = 0;
-      display_.pushWindowAsync(0, kPetY, PetRender::kPetWidth, PetRender::kPetHeight,
-                               petDmaBuf_, PetRender::kPetBytes, &w2, &subUs);
+      if (!display_.pushWindowAsync(0, kPetY, PetRender::kPetWidth, PetRender::kPetHeight,
+                                    petDmaBuf_, PetRender::kPetBytes, &w2, &subUs)) return displayFault();
       recordFrameTimings(decUs, blitUs, waitUs + w2, subUs);
 
       hasDisplayedFrame_ = true;
@@ -459,11 +472,15 @@ private:
 
     int64_t s0 = esp_timer_get_time();
     uint32_t waitUs = display_.waitDone();
+    if (!display_.isReady()) { displayFault(); return; }
     uint8_t alpha = PetRender::kTransitionAlpha[transitionStep_];
     PetRender::blendFullFrameSwarToBE(transFromLE_, transToLE_, petDmaBuf_, alpha);
     uint32_t w2 = 0, subUs = 0;
-    display_.pushWindowAsync(0, kPetY, PetRender::kPetWidth, PetRender::kPetHeight,
-                             petDmaBuf_, PetRender::kPetBytes, &w2, &subUs);
+    if (!display_.pushWindowAsync(0, kPetY, PetRender::kPetWidth, PetRender::kPetHeight,
+                                  petDmaBuf_, PetRender::kPetBytes, &w2, &subUs)) {
+      displayFault();
+      return;
+    }
     uint32_t stepUs = static_cast<uint32_t>(esp_timer_get_time() - s0);
     if (stepUs > maxTransitionStepUs_) maxTransitionStepUs_ = stepUs;
     lastDmaWaitUs_ = waitUs + w2;
@@ -520,13 +537,17 @@ private:
 
       const size_t cropBytes = static_cast<size_t>(act.w) * act.h;
       uint32_t waitUs = display_.waitDone();
+      if (!display_.isReady()) { displayFault(); return; }
       int64_t b0 = esp_timer_get_time();
       PetRender::blitCropPackedBE(frameIdxBuf_, petDmaBuf_, cropBytes, palBE_);
       uint32_t blitUs = static_cast<uint32_t>(esp_timer_get_time() - b0);
 
       uint32_t w2 = 0, subUs = 0;
-      display_.pushWindowAsync(act.x, kPetY + act.y, act.w, act.h,
-                               petDmaBuf_, cropBytes * sizeof(uint16_t), &w2, &subUs);
+      if (!display_.pushWindowAsync(act.x, kPetY + act.y, act.w, act.h,
+                                    petDmaBuf_, cropBytes * sizeof(uint16_t), &w2, &subUs)) {
+        displayFault();
+        return;
+      }
 
       displayedFrame_ = nextIdx;
       renderedFrames_++;
@@ -597,10 +618,11 @@ private:
   }
 
   void maybePushHud(uint32_t nowMs) {
+    if (displayErrors_) return;
+    const bool dirty = PetBus::consumeHudDirty();
     PetBus::BridgeHudStatus br{};
     PetBus::getBridgeStatus(&br);
     const bool isPrinting = br.printingBusy || br.state == PetBus::BridgeNetState::PRINTING;
-    const bool dirty = PetBus::consumeHudDirty();
 
     bool shouldDraw = !hudEverPushed_;
     if (dirty) {
@@ -617,9 +639,14 @@ private:
     if (!shouldDraw) return;
 
     display_.waitDone();
-    PetHud::render(hudDmaBuf_, balance_, br, hudAnimPhase_++);
-    display_.pushWindowAsync(0, 0, PetHud::kHudWidth, PetHud::kHudHeight,
-                             hudDmaBuf_, PetHud::kHudBytes);
+    if (!display_.isReady()) { displayFault(); return; }
+    PetHud::render(hudDmaBuf_, balance_, br, hudAnimPhase_);
+    if (!display_.pushWindowAsync(0, 0, PetHud::kHudWidth, PetHud::kHudHeight,
+                                  hudDmaBuf_, PetHud::kHudBytes)) {
+      displayFault();
+      return;
+    }
+    hudAnimPhase_++;
     lastHudPushMs_ = nowMs;
     hudEverPushed_ = true;
   }
@@ -727,6 +754,11 @@ private:
     t.maxTransitionStepUs = maxTransitionStepUs_;
     t.lastTransitionMs = lastTransitionMs_;
     t.decodeErrors = decodeErrors_;
+    t.displayErrors = displayErrors_;
+    t.displayFault = display_.fault();
+    t.dmaWindows = display_.completedWindows();
+    t.dmaSplits = display_.completedSplits();
+    t.hudUpdates = hudAnimPhase_;
     t.totalCycles = totalCycles_;
     t.balance = balance_;
     t.balanceReady = (balance_ >= 0.0f);

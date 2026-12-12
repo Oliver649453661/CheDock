@@ -16,7 +16,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = "CheDock"
-VERSION = "v1.0"
+VERSION = "v1.0.1"
 BASE_FILES = (
     "README.md", "CheDock_Architecture_Guide.md", "LICENSE", ".gitignore", ".gitattributes", "ASSET_LICENSE.txt",
     "actions.json", "partitions.csv", "requirements-assets.txt", "secrets.example.h",
@@ -24,13 +24,17 @@ BASE_FILES = (
     "src/pet/pet_assets.h", "src/pet/pet_display.h", "src/pet/pet_hud.h",
     "src/pet/pet_render.h", "src/pet/pet_balance.h", "src/pet/pet_engine.h",
     "src/bridge/ncm_device_win11.c", "src/bridge/bridge_spool.h", "src/bridge/bridge_net.h",
+    "src/bridge/bridge_relay.h", "src/bridge/ncm_recovery.h",
     "src/bridge/bridge_web.h", "src/bridge/usb_print_bridge.h",
     "build.ps1",
     "scripts/build_pet_assets.py", "scripts/package_project.py", "scripts/verify_device.ps1",
     "scripts/bench_bridge.ps1", "scripts/setup_windows_printer_port.ps1",
+    "scripts/update_app.ps1", "scripts/bridge_http.ps1", "scripts/verify_bridge_streams.ps1",
+    "scripts/verify_windows_queue.ps1", "tests/ncm_recovery.cpp",
     "generated/pet-assets.bin", "generated/asset-report.json", "generated/action-contact-sheet.png",
     "docs/images/action-contact-sheet.png",
     "docs/validation/device-validation-v9_0.json", "docs/validation/bridge-benchmark-v9_0.json",
+    "docs/validation/bridge-streams.json", "docs/validation/usb-recovery.json", "docs/validation/usb-throughput.json",
     "legacy/rgb565/README.md", "legacy/rgb565/convert.ps1", "legacy/rgb565/convert_frames.ps1",
     "legacy/rgb565/whale_frames.h", "legacy/rgb565/whale_girl.h",
 )
@@ -90,9 +94,23 @@ def validate_assets(files, catalog):
     bench = json.loads(files["docs/validation/bridge-benchmark-v9_0.json"].decode("utf-8-sig"))
     if bench["result"] != "PASS" or bench.get("failures"):
         raise ValueError("Bridge-benchmark validation record did not pass")
+    streams = json.loads(files["docs/validation/bridge-streams.json"])
+    recovery = json.loads(files["docs/validation/usb-recovery.json"])
+    throughput = json.loads(files["docs/validation/usb-throughput.json"])
+    if streams["result"] != "PASS" or not streams["restored"] or any(x != "PASS" for x in streams["cases"].values()):
+        raise ValueError("USB stream test or printer restoration failed")
+    if not streams.get("build_id") or len({streams["build_id"], proof.get("build_id"),
+                                          bench["preflight"]["build_id"], recovery["build_id"],
+                                          throughput["build_id"]}) != 1:
+        raise ValueError("USB validation records belong to different builds")
+    if proof["dma_windows_completed"] < proof["dma_windows_minimum"] or proof["dma_splits_completed"] < proof["dma_splits_minimum"]:
+        raise ValueError("Incomplete display DMA validation")
     return dict(actions=action_count, frames=frame_count, original_webm_files=len(catalog["actions"]),
                 pack_sha256=report["pack_sha256"], codec="PETLZMA9", palette_colors=palette_max,
-                frame_checksums="PASS", source_checksums="PASS", device_record="PASS", bridge_record="PASS")
+                frame_checksums="PASS", source_checksums="PASS", device_record="PASS",
+                bridge_record=bench["result"], stream_record=streams["result"],
+                separate_stress_result=recovery["stress"]["overall_result"],
+                recovery_record="docs/validation/usb-recovery.json")
 
 
 def scan_credentials(files, reference):

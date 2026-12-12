@@ -61,7 +61,7 @@ foreach ($entry in $targets.GetEnumerator()) {
     $arguments += $entry.Value
 }
 
-Write-Host "Flashing prebuilt CheDock v1.0 to $Port (16MB flash layout, $writeVerb)..." -ForegroundColor Cyan
+Write-Host "Flashing prebuilt CheDock v1.0.1 to $Port (16MB flash layout, $writeVerb)..." -ForegroundColor Cyan
 & $exe @arguments
 if ($LASTEXITCODE -ne 0) {
     $ErrorActionPreference = 'Stop'
@@ -69,5 +69,5 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $ErrorActionPreference = 'Stop'
-Write-Host 'Done. The device reboots into CheDock v1.0 (Desktop Pet + USB-NCM Print Bridge).' -ForegroundColor Green
+Write-Host 'Done. The device reboots into CheDock v1.0.1 (Desktop Pet + USB-NCM Print Bridge).' -ForegroundColor Green
 Write-Host 'Wi-Fi printer forwarding and DeepSeek balance stay off until you build with your own secrets.h.' -ForegroundColor Yellow

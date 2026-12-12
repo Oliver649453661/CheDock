@@ -55,6 +55,9 @@ inline bool parseTotalBalance(const char* body, float* outVal) {
 }
 
 namespace detail {
+extern const uint8_t kCaStart[] asm("_binary_x509_crt_bundle_start");
+extern const uint8_t kCaEnd[] asm("_binary_x509_crt_bundle_end");
+inline std::atomic<const char*> gPollState{"off"};
 inline bool gEnabled = false;
 inline uint8_t gConsecFails = 0;
 
@@ -64,11 +67,16 @@ inline bool fetchOnce(float* outBalance, int* outHttpCode) {
   if (PetBus::isBridgePrintingBusy(millis(), kPostPrintGuardMs)) return false;
 
   // Guard internal DRAM so mbedTLS (~36-45 KB) never starves Wi-Fi/TinyUSB.
-  size_t largestInt = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-  if (largestInt < kMinInternalHeapForTls) return false;
+  // mbedTLS allocates two separate 16 KiB records, not one 52 KiB block.
+  constexpr uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+  if (heap_caps_get_free_size(caps) < kMinInternalHeapForTls ||
+      heap_caps_get_largest_free_block(caps) < 18000u) {
+    *outHttpCode = -4;
+    return false;
+  }
 
   WiFiClientSecure client;
-  client.setInsecure();
+  client.setCACertBundle(kCaStart, static_cast<size_t>(kCaEnd - kCaStart));
   client.setHandshakeTimeout(5);
   client.setTimeout(5000);
 
@@ -132,6 +140,11 @@ inline bool fetchOnce(float* outBalance, int* outHttpCode) {
   while ((client.connected() || client.available() > 0) &&
          total + 1u < sizeof(body) &&
          static_cast<uint32_t>(millis() - startMs) < 5000u) {
+    if (PetBus::isBridgePrintingBusy(millis(), kPostPrintGuardMs)) {
+      client.stop();
+      *outHttpCode = -2;
+      return false;
+    }
     int avail = client.available();
     if (avail > 0) {
       size_t want = sizeof(body) - 1u - total;
@@ -157,6 +170,7 @@ inline void workerTask(void*) {
   while (true) {
     // Defer polling completely while Print Bridge is active or draining spooler.
     while (PetBus::isBridgePrintingBusy(millis(), kPostPrintGuardMs)) {
+      gPollState.store("deferred");
       vTaskDelay(pdMS_TO_TICKS(1000));
     }
 
@@ -164,20 +178,27 @@ inline void workerTask(void*) {
     if (WiFi.status() == WL_CONNECTED) {
       float nextVal = -1.0f;
       int code = 0;
+      gPollState.store("polling");
       if (fetchOnce(&nextVal, &code)) {
+        gPollState.store("ready");
         gConsecFails = 0;
         PetBus::postBalance(nextVal);
         nextWaitMs = kNormalIntervalMs;
       } else if (code == -2) {
+        gPollState.store("deferred");
         // Deferred because print job started mid-handshake; retry soon after print ends.
         nextWaitMs = 5000u;
       } else {
+        gPollState.store(code == -4 ? "low_heap" : code == -1 ? "connect_failed" :
+                         code == 401 || code == 403 ? "auth_failed" :
+                         code == 200 ? "invalid_response" : "http_error");
         if (gConsecFails < 255u) gConsecFails++;
         if (gConsecFails >= 3u) nextWaitMs = kOfflineBackoff2Ms;
         else if (gConsecFails >= 2u) nextWaitMs = kOfflineBackoff1Ms;
         else nextWaitMs = kNormalIntervalMs;
       }
     } else {
+      gPollState.store("offline");
       nextWaitMs = 15000u;
     }
 
@@ -190,11 +211,14 @@ inline void workerTask(void*) {
 }
 }  // namespace detail
 
+inline const char* pollState() { return detail::gPollState.load(); }
+
 inline bool isEnabled() { return detail::gEnabled; }
 
 inline bool begin() {
   detail::gEnabled = hasValidKey();
   if (!detail::gEnabled) return false;
+  detail::gPollState.store("waiting");
   TaskHandle_t handle = nullptr;
   BaseType_t ok = xTaskCreatePinnedToCore(
       detail::workerTask, "pet_balance", kTaskStackBytes, nullptr, 1, &handle, 0);
@@ -203,6 +227,7 @@ inline bool begin() {
     return true;
   }
   detail::gEnabled = false;
+  detail::gPollState.store("task_failed");
   return false;
 }
 

@@ -1,0 +1,22 @@
+{
+  "result": "PASS",
+  "cases": {
+    "raw_empty_probe": "PASS",
+    "ipp_bidirectional": "PASS",
+    "ipp_half_close": "PASS",
+    "ipp_busy_cancel": "PASS",
+    "raw_large_reply": "PASS",
+    "raw_queued_reply": "PASS"
+  },
+  "restored": true,
+  "firmware": "1.0.1",
+  "build_id": "837d65a5f450",
+  "ipp_request_bytes": 262181,
+  "ipp_response_bytes": 131113,
+  "rx_drops": 0,
+  "tx_drops": 0,
+  "job_errors": 0,
+  "ncm_transfer_errors": 0,
+  "ncm_recoveries": 0,
+  "restore_ms": 244
+}

@@ -2,9 +2,12 @@
 
 #include <Arduino.h>
 #include <ctype.h>
+#include <esp_app_desc.h>
 #include <stdlib.h>
 #include <string.h>
 #include "bridge_net.h"
+#include "../pet/pet_assets.h"
+#include "../pet/pet_balance.h"
 
 namespace PrintBridge {
 namespace web {
@@ -50,6 +53,7 @@ button{cursor:pointer}button:hover{border-color:var(--acc)}button.danger:hover{b
   <div class="kv"><span>NCM Drops / Pauses</span><span class="v" id="ncm">-</span></div>
  </div>
  <div class="card"><h2>Desktop Pet &amp; System</h2>
+  <div class="kv"><span>Firmware / HUD updates</span><span class="v" id="fw">-</span></div>
   <div class="kv"><span>Action / Frame</span><span class="v" id="pet">-</span></div>
   <div class="kv"><span>Max Render / Errors</span><span class="v" id="perf">-</span></div>
   <div class="kv"><span>Balance / Uptime</span><span class="v" id="bal">-</span></div>
@@ -74,8 +78,10 @@ async function poll(){
  try{
   const d=await (await fetch('/api/status')).json();
   const st=$('st');
-  st.textContent=d.printing?(d.draining?'DRAINING':'PRINTING'):(d.printer_found?'READY':'SCANNING');
-  st.className='pill '+(d.printing?'warn':(d.printer_found?'ok':'err'));
+  const ready=d.printer_found&&d.printer_online;
+  st.textContent=d.printing?(d.ipp_active?'IPP':(d.draining?'DRAINING '+d.progress_pct+'%':'PRINTING')):(ready?'READY':(d.printer_found?'OFFLINE':'SCANNING'));
+  st.className='pill '+(d.printing?'warn':(ready?'ok':'err'));
+  $('fw').textContent=d.firmware+' '+d.build_id+' / '+d.hud_updates;
   $('usb').textContent=d.usb_ip+(d.usb_up?' (UP)':' (DOWN)');
   $('wifi').textContent=(d.wifi_connected?d.wifi_ssid+' '+d.wifi_ip+' ('+d.wifi_rssi+'dBm)':'offline');
   $('prn').textContent=d.printer_found?(d.printer_ip+':'+d.printer_port):'not found';
@@ -87,9 +93,9 @@ async function poll(){
   $('sfill').style.width=pct.toFixed(1)+'%';
   $('sp').textContent=kb(d.spool_used)+' / '+kb(d.spool_peak)+' ('+kb(d.spool_cap)+')';
   $('ncm').textContent='rx='+d.ncm_rx_drops+' tx='+d.ncm_tx_drops+' p='+d.ncm_rx_pauses;
-  $('pet').textContent=d.pet_action+' (#'+d.pet_action_idx+') '+d.pet_frame+'/'+d.pet_frames;
-  $('perf').textContent=d.pet_max_render_ms+' ms / err='+d.pet_decode_errors;
-  $('bal').textContent=(d.balance>=0?d.balance.toFixed(2):'n/a')+' / '+d.uptime_s+'s';
+  $('pet').textContent=d.pet_action+' (#'+d.pet_action_idx+') '+(d.pet_frame+1)+'/'+d.pet_frames;
+  $('perf').textContent=d.pet_max_render_ms+' ms / decode='+d.pet_decode_errors+' spi='+d.display_errors;
+  $('bal').textContent=(d.balance>=0?d.balance.toFixed(2)+' ':'')+d.balance_state+' / '+d.uptime_s+'s';
   $('mem').textContent=kb(d.free_heap_internal)+' / '+(d.free_psram/1048576).toFixed(2)+' MB';
  }catch(e){$('st').textContent='OFFLINE';$('st').className='pill err';}
 }
@@ -100,7 +106,7 @@ inline struct tcp_pcb* gListen80 = nullptr;
 
 struct HttpConn {
   static constexpr uint16_t kReqBufSize = 1024;
-  static constexpr uint16_t kRespBufSize = 1536;
+  static constexpr uint16_t kRespBufSize = 1792;
   bool active;
   struct tcp_pcb* pcb;
   char req[kReqBufSize];
@@ -150,9 +156,15 @@ inline int formatStatusJson(char* out, size_t outSize, const char* extraPrefix =
   jsonEscape(pt.actionId, actEsc, sizeof(actEsc));
 
   const char* prefix = extraPrefix ? extraPrefix : "";
+  const uint8_t* build = esp_app_get_description()->app_elf_sha256;
   int n = snprintf(
       out, outSize,
-      "{%s\"usb_ip\":\"%u.%u.%u.%u\",\"usb_up\":%s,"
+      "{%s\"firmware\":\"%s\",\"build_id\":\"%02x%02x%02x%02x%02x%02x\",\"usb_ip\":\"%u.%u.%u.%u\",\"usb_up\":%s,"
+      "\"raw_connected\":%s,\"ipp_active\":%s,\"progress_pct\":%d,"
+      "\"display_errors\":%lu,\"display_fault\":%lu,\"playback_ok\":%s,\"hud_updates\":%lu,\"balance_state\":\"%s\","
+      "\"dma_windows\":%lu,\"dma_splits\":%lu,"
+      "\"ncm_tx_timeouts\":%lu,\"ncm_recoveries\":%lu,\"usb_manual_reconnects\":%lu,"
+      "\"ncm_out_fail\":%lu,\"ncm_in_fail\":%lu,\"ncm_active\":%s,"
       "\"wifi_connected\":%s,\"wifi_ssid\":\"%s\",\"wifi_rssi\":%d,"
       "\"wifi_ip\":\"%u.%u.%u.%u\",\"wifi_gw\":\"%u.%u.%u.%u\",\"wifi_mask\":\"%u.%u.%u.%u\","
       "\"printer_found\":%s,\"printer_online\":%s,\"printer_ip\":\"%u.%u.%u.%u\","
@@ -166,8 +178,19 @@ inline int formatStatusJson(char* out, size_t outSize, const char* extraPrefix =
       "\"pet_action\":\"%s\",\"pet_action_idx\":%u,\"pet_frame\":%u,\"pet_frames\":%u,"
       "\"pet_max_render_ms\":%lu,\"pet_decode_errors\":%lu,\"balance\":%.2f,\"uptime_s\":%lu,"
       "\"rst_reason\":%u,\"ncm_set_itf\":%lu,\"ncm_out_cb\":%lu,\"ncm_in_cb\":%lu}\n",
-      prefix,
+      prefix, kFirmwareVersion, build[0], build[1], build[2], build[3], build[4], build[5],
       kUsbIp[0], kUsbIp[1], kUsbIp[2], kUsbIp[3], s.usbUp ? "true" : "false",
+      s.rawConnected ? "true" : "false", s.ippActive ? "true" : "false",
+      s.progressPct <= 100 ? static_cast<int>(s.progressPct) : -1,
+      static_cast<unsigned long>(pt.displayErrors), static_cast<unsigned long>(pt.displayFault),
+      pt.playbackOk ? "true" : "false", static_cast<unsigned long>(pt.hudUpdates),
+      PetBalance::pollState(),
+      static_cast<unsigned long>(pt.dmaWindows), static_cast<unsigned long>(pt.dmaSplits),
+      static_cast<unsigned long>(detail::gTxTimeouts.load()),
+      static_cast<unsigned long>(detail::gUsbRecoveries.load()),
+      static_cast<unsigned long>(detail::gUsbManualReconnects.load()),
+      static_cast<unsigned long>(s.ncmDiag.out_fail), static_cast<unsigned long>(s.ncmDiag.in_fail),
+      s.ncmDiag.data_active ? "true" : "false",
       s.wifiReady ? "true" : "false", ssidEsc, static_cast<int>(s.wifiRssi),
       s.wifiIp[0], s.wifiIp[1], s.wifiIp[2], s.wifiIp[3],
       s.wifiGw[0], s.wifiGw[1], s.wifiGw[2], s.wifiGw[3],
@@ -194,8 +217,9 @@ inline int formatStatusJson(char* out, size_t outSize, const char* extraPrefix =
       static_cast<unsigned long>(millis() / 1000u),
       static_cast<unsigned>(s.resetReason), static_cast<unsigned long>(s.ncmDiag.set_itf),
       static_cast<unsigned long>(s.ncmDiag.out_cb), static_cast<unsigned long>(s.ncmDiag.in_cb));
-  if (n < 0) return 0;
-  if (static_cast<size_t>(n) >= outSize) return static_cast<int>(outSize - 1);
+  if (n < 0 || static_cast<size_t>(n) >= outSize) {
+    return snprintf(out, outSize, "{\"ok\":false,\"error\":\"status_overflow\"}\n");
+  }
   return n;
 }
 
@@ -278,6 +302,23 @@ inline bool startHttpResponse(HttpConn* c, const char* statusLine, const char* c
   return pumpHttpTx(c);
 }
 
+template <size_t N>
+inline bool jsonReply(HttpConn* c, const char* status, const char (&body)[N], const char* header = nullptr) {
+  return startHttpResponse(c, status, "application/json", body, N - 1, true, header);
+}
+
+inline bool parseDecimal(const char* str, unsigned max, unsigned* value) {
+  if (!str || !*str) return false;
+  unsigned result = 0;
+  for (; *str; ++str) {
+    if (*str < '0' || *str > '9') return false;
+    result = result * 10u + (*str - '0');
+    if (result > max) return false;
+  }
+  *value = result;
+  return true;
+}
+
 inline bool extractQueryParam(const char* query, const char* key, char* out, size_t outSize) {
   if (!query || !key || !out || outSize == 0) return false;
   size_t klen = strlen(key);
@@ -354,7 +395,7 @@ inline bool handleHttpRequestInTcpip(HttpConn* c) {
   char target[160]{};
   const char* sp1 = strchr(c->req, ' ');
   if (!sp1) {
-    return startHttpResponse(c, "400 Bad Request", "application/json", "{\"ok\":false}\n", 13, true);
+    return jsonReply(c, "400 Bad Request", "{\"ok\":false}\n");
   }
   size_t mlen = static_cast<size_t>(sp1 - c->req);
   if (mlen >= sizeof(method)) mlen = sizeof(method) - 1;
@@ -364,7 +405,7 @@ inline bool handleHttpRequestInTcpip(HttpConn* c) {
   const char* pStart = sp1 + 1;
   const char* sp2 = strchr(pStart, ' ');
   size_t tlen = sp2 ? static_cast<size_t>(sp2 - pStart) : strlen(pStart);
-  if (tlen >= sizeof(target)) tlen = sizeof(target) - 1;
+  if (!sp2 || tlen >= sizeof(target)) return jsonReply(c, "400 Bad Request", "{\"ok\":false}\n");
   memcpy(target, pStart, tlen);
   target[tlen] = '\0';
 
@@ -392,6 +433,14 @@ inline bool handleHttpRequestInTcpip(HttpConn* c) {
     return startHttpResponse(c, "200 OK", "application/json", c->respBody, static_cast<uint32_t>(blen), false);
   }
 
+  // Keep an active job pinned to one destination. These handlers run in tiT.
+  if ((isPost || (isGet && strcmp(target, "/rescan") == 0)) &&
+      (strcmp(target, "/api/printer") == 0 || strcmp(target, "/api/reboot") == 0 ||
+       strcmp(target, "/rescan") == 0 || strcmp(target, "/api/rescan") == 0) &&
+      (detail::gSpooler.hasActiveJob() || detail::gPcPcb || detail::gIppPcPcb)) {
+    return jsonReply(c, "409 Conflict", "{\"ok\":false,\"error\":\"busy\"}\n");
+  }
+
   // 3. Rescan (GET /rescan kept for backward compat + POST /rescan + POST /api/rescan)
   if ((strcmp(target, "/rescan") == 0 && (isGet || isPost)) ||
       (strcmp(target, "/api/rescan") == 0 && isPost)) {
@@ -403,7 +452,7 @@ inline bool handleHttpRequestInTcpip(HttpConn* c) {
   // 4. POST /api/cancel (strictly POST)
   if (strcmp(target, "/api/cancel") == 0) {
     if (!isPost) {
-      return startHttpResponse(c, "405 Method Not Allowed", "application/json", "{\"ok\":false,\"error\":\"post_only\"}\n", 33, true, "Allow: POST\r\n");
+      return jsonReply(c, "405 Method Not Allowed", "{\"ok\":false,\"error\":\"post_only\"}\n", "Allow: POST\r\n");
     }
     detail::cancelAllJobsInTcpip(nullptr);
     int blen = formatStatusJson(c->respBody, sizeof(c->respBody), "\"ok\":true,\"action\":\"cancel\",");
@@ -413,7 +462,7 @@ inline bool handleHttpRequestInTcpip(HttpConn* c) {
   // 5. POST /api/printer (supports optional port + persist:false paper-free test sink override)
   if (strcmp(target, "/api/printer") == 0) {
     if (!isPost) {
-      return startHttpResponse(c, "405 Method Not Allowed", "application/json", "{\"ok\":false,\"error\":\"post_only\"}\n", 33, true, "Allow: POST\r\n");
+      return jsonReply(c, "405 Method Not Allowed", "{\"ok\":false,\"error\":\"post_only\"}\n", "Allow: POST\r\n");
     }
     char ipVal[32]{}, portVal[12]{}, persistVal[12]{};
     extractParam(query, body, "ip", ipVal, sizeof(ipVal));
@@ -421,21 +470,23 @@ inline bool handleHttpRequestInTcpip(HttpConn* c) {
     extractParam(query, body, "persist", persistVal, sizeof(persistVal));
     bool persist = parseBoolStr(persistVal, false);
 
-    if (ipVal[0] == '\0' || strcasecmp(ipVal, "auto") == 0) {
+    if (strcasecmp(ipVal, "auto") == 0) {
       clearManualPrinter(persist);
       int blen = formatStatusJson(c->respBody, sizeof(c->respBody), "\"ok\":true,\"action\":\"auto\",");
       return startHttpResponse(c, "200 OK", "application/json", c->respBody, static_cast<uint32_t>(blen), false);
     }
 
     IPAddress parsedIp;
-    if (!parsedIp.fromString(ipVal)) {
-      return startHttpResponse(c, "400 Bad Request", "application/json", "{\"ok\":false,\"error\":\"invalid_ip\"}\n", 34, true);
+    if (!parsedIp.fromString(ipVal) || parsedIp.type() != IPv4 ||
+        !parsedIp[0] || parsedIp[0] >= 224 || parsedIp[0] == 127 ||
+        parsedIp == IPAddress(kUsbIp) || (persist && detail::isUsbSubnetIp(parsedIp))) {
+      return jsonReply(c, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_ip\"}\n");
     }
     uint16_t port = kPrinterPort;
     if (portVal[0] != '\0') {
-      long pv = strtol(portVal, nullptr, 10);
-      if (pv <= 0 || pv > 65535) {
-        return startHttpResponse(c, "400 Bad Request", "application/json", "{\"ok\":false,\"error\":\"invalid_port\"}\n", 36, true);
+      unsigned pv;
+      if (!parseDecimal(portVal, 65535u, &pv) || !pv) {
+        return jsonReply(c, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_port\"}\n");
       }
       port = static_cast<uint16_t>(pv);
     }
@@ -449,7 +500,7 @@ inline bool handleHttpRequestInTcpip(HttpConn* c) {
   // 6. POST /api/pet (action trigger / 30-action test / cancel / force balance poll)
   if (strcmp(target, "/api/pet") == 0) {
     if (!isPost) {
-      return startHttpResponse(c, "405 Method Not Allowed", "application/json", "{\"ok\":false,\"error\":\"post_only\"}\n", 33, true, "Allow: POST\r\n");
+      return jsonReply(c, "405 Method Not Allowed", "{\"ok\":false,\"error\":\"post_only\"}\n", "Allow: POST\r\n");
     }
     char actVal[12]{}, immVal[12]{}, cmdVal[20]{};
     bool hasAct = extractParam(query, body, "action", actVal, sizeof(actVal));
@@ -461,25 +512,28 @@ inline bool handleHttpRequestInTcpip(HttpConn* c) {
       else if (strcasecmp(cmdVal, "cancel") == 0) ok = PetBus::postTestCancel();
       else if (strcasecmp(cmdVal, "balance") == 0) ok = PetBus::postForceBalancePoll();
     } else if (hasAct) {
-      long idx = strtol(actVal, nullptr, 10);
-      if (idx >= 0 && idx < 255) {
+      unsigned idx;
+      if (parseDecimal(actVal, PET_ACTION_COUNT - 1u, &idx)) {
         ok = PetBus::postAction(static_cast<uint8_t>(idx), parseBoolStr(immVal, false));
       }
     }
     if (!ok) {
-      return startHttpResponse(c, "400 Bad Request", "application/json", "{\"ok\":false,\"error\":\"invalid_pet_cmd\"}\n", 39, true);
+      return jsonReply(c, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_pet_cmd\"}\n");
     }
-    return startHttpResponse(c, "200 OK", "application/json", "{\"ok\":true}\n", 12, true);
+    return jsonReply(c, "200 OK", "{\"ok\":true}\n");
   }
 
   // 7. POST /api/reboot (strictly POST)
   if (strcmp(target, "/api/reboot") == 0) {
     if (!isPost) {
-      return startHttpResponse(c, "405 Method Not Allowed", "application/json", "{\"ok\":false,\"error\":\"post_only\"}\n", 33, true, "Allow: POST\r\n");
+      return jsonReply(c, "405 Method Not Allowed", "{\"ok\":false,\"error\":\"post_only\"}\n", "Allow: POST\r\n");
     }
     char modeVal[20]{};
     extractParam(query, body, "mode", modeVal, sizeof(modeVal));
     bool boot = (strcasecmp(modeVal, "bootloader") == 0);
+    if (*modeVal && !boot && strcasecmp(modeVal, "normal") != 0) {
+      return jsonReply(c, "400 Bad Request", "{\"ok\":false,\"error\":\"invalid_mode\"}\n");
+    }
     requestReboot(boot);
     int blen = snprintf(c->respBody, sizeof(c->respBody), "{\"ok\":true,\"mode\":\"%s\"}\n", boot ? "bootloader" : "normal");
     return startHttpResponse(c, "200 OK", "application/json", c->respBody, static_cast<uint32_t>(blen), false);
@@ -490,24 +544,33 @@ inline bool handleHttpRequestInTcpip(HttpConn* c) {
     int blen = formatStatusJson(c->respBody, sizeof(c->respBody));
     return startHttpResponse(c, "200 OK", "application/json", c->respBody, static_cast<uint32_t>(blen), false);
   }
-  return startHttpResponse(c, "404 Not Found", "application/json", "{\"ok\":false,\"error\":\"not_found\"}\n", 33, true);
+  return jsonReply(c, "404 Not Found", "{\"ok\":false,\"error\":\"not_found\"}\n");
 }
 
 inline uint32_t parseContentLength(const char* hdr, uint16_t hdrLen) {
-  const char* p = hdr;
   const char* end = hdr + hdrLen;
-  while (p < end) {
-    const char* lineEnd = strstr(p, "\r\n");
-    if (!lineEnd || lineEnd > end) lineEnd = end;
-    if ((lineEnd - p) >= 15 && strncasecmp(p, "Content-Length:", 15) == 0) {
+  uint32_t length = 0;
+  bool seen = false;
+  for (const char* p = hdr; p < end;) {
+    const char* eol = strstr(p, "\r\n");
+    if (!eol || eol > end) return UINT32_MAX;
+    if (strncasecmp(p, "Transfer-Encoding:", 18) == 0) return UINT32_MAX;
+    if (strncasecmp(p, "Content-Length:", 15) == 0) {
+      if (seen) return UINT32_MAX;
+      seen = true;
       const char* v = p + 15;
-      while (v < lineEnd && (*v == ' ' || *v == '\t')) v++;
-      long cl = strtol(v, nullptr, 10);
-      return (cl > 0) ? static_cast<uint32_t>(cl) : 0u;
+      while (v < eol && (*v == ' ' || *v == '\t')) ++v;
+      if (v == eol || !isdigit(static_cast<unsigned char>(*v))) return UINT32_MAX;
+      while (v < eol && *v >= '0' && *v <= '9') {
+        length = length * 10u + (*v++ - '0');
+        if (length > HttpConn::kReqBufSize) return HttpConn::kReqBufSize;
+      }
+      while (v < eol && (*v == ' ' || *v == '\t')) ++v;
+      if (v != eol) return UINT32_MAX;
     }
-    p = (lineEnd + 2 <= end) ? (lineEnd + 2) : end;
+    p = eol + 2;
   }
-  return 0u;
+  return length;
 }
 
 inline err_t httpRecvCb(void* arg, struct tcp_pcb* tpcb, struct pbuf* p, err_t err) {
@@ -517,13 +580,12 @@ inline err_t httpRecvCb(void* arg, struct tcp_pcb* tpcb, struct pbuf* p, err_t e
     return ERR_OK;
   }
   if (err != ERR_OK || p == nullptr) {
-    bool aborted = false;
-    if (!c->sending && c->headerDone) {
-      aborted = handleHttpRequestInTcpip(c);
-    } else if (!c->sending) {
-      aborted = closeHttpConn(c, false);
-    }
-    return aborted ? ERR_ABRT : ERR_OK;
+    if (p) pbuf_free(p);
+    if (err != ERR_OK) return closeHttpConn(c, true) ? ERR_ABRT : ERR_OK;
+    // A request is dispatched on receipt of its full body, never on a short FIN.
+    if (c->sending) return ERR_OK;
+    if (!c->reqLen) return closeHttpConn(c, false) ? ERR_ABRT : ERR_OK;
+    return jsonReply(c, "400 Bad Request", "{\"ok\":false,\"error\":\"incomplete\"}\n") ? ERR_ABRT : ERR_OK;
   }
 
   uint16_t len = p->tot_len;
@@ -551,10 +613,18 @@ inline err_t httpRecvCb(void* arg, struct tcp_pcb* tpcb, struct pbuf* p, err_t e
   if (!c->sending && c->headerDone) {
     uint32_t bodyHave = static_cast<uint32_t>(c->reqLen - c->headerEnd);
     uint32_t maxBody = static_cast<uint32_t>(HttpConn::kReqBufSize - 1u - c->headerEnd);
-    uint32_t targetBody = (c->contentLength < maxBody) ? c->contentLength : maxBody;
-    if (bodyHave >= targetBody) {
+    if (c->contentLength == UINT32_MAX) {
+      return jsonReply(c, "400 Bad Request", "{\"ok\":false,\"error\":\"bad_length\"}\n") ? ERR_ABRT : ERR_OK;
+    }
+    if (c->contentLength > maxBody) {
+      return jsonReply(c, "413 Content Too Large", "{\"ok\":false}\n") ? ERR_ABRT : ERR_OK;
+    }
+    if (bodyHave >= c->contentLength) {
+      c->req[c->headerEnd + c->contentLength] = '\0';
       if (handleHttpRequestInTcpip(c)) return ERR_ABRT;
     }
+  } else if (!c->sending && c->reqLen == HttpConn::kReqBufSize - 1u) {
+    return jsonReply(c, "431 Request Header Fields Too Large", "{\"ok\":false}\n") ? ERR_ABRT : ERR_OK;
   }
   return ERR_OK;
 }

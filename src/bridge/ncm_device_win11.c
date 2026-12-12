@@ -122,6 +122,7 @@ CFG_TUD_MEM_SECTION CFG_TUD_MEM_ALIGN static union {
 
 __attribute__((weak)) void ncm_on_tx_slot_freed(void) {}
 
+bool ncm_link_active(void);
 void ncm_request_rx_resume(void);
 uint32_t ncm_get_rx_pause_count(void);
 void ncm_get_diag(ncm_diag_t *out);
@@ -301,6 +302,11 @@ void ncm_request_rx_resume(void) {
   if (__atomic_exchange_n(&s_ncm.rx_resume_queued, 1u, __ATOMIC_ACQ_REL) == 0u) {
     usbd_defer_func(rx_resume_deferred, NULL, false);
   }
+}
+
+bool ncm_link_active(void) {
+  return __atomic_load_n(&s_ncm.data_active, __ATOMIC_ACQUIRE) &&
+         __atomic_load_n(&s_ncm.link_up, __ATOMIC_ACQUIRE);
 }
 
 uint32_t ncm_get_rx_pause_count(void) {
@@ -645,6 +651,9 @@ bool netd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_
   uint8_t ep_in = __atomic_load_n(&s_ncm.ep_in, __ATOMIC_ACQUIRE);
   if (ep_addr == ep_in) {
     __atomic_fetch_add(&s_diag.in_cb, 1u, __ATOMIC_RELAXED);
+    if (result != XFER_RESULT_SUCCESS || xferred_bytes != s_ncm.tx_last_len) {
+      __atomic_fetch_add(&s_diag.in_fail, 1u, __ATOMIC_RELAXED);
+    }
     portENTER_CRITICAL(&s_tx_mux);
     int8_t done = s_ncm.tx_inflight_idx;
     s_ncm.tx_inflight_idx = -1;
@@ -672,9 +681,10 @@ bool netd_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_
 
     if (result == XFER_RESULT_SUCCESS && xferred_bytes >= sizeof(nth16_t)) {
       const nth16_t *nth = (const nth16_t *)s_rx_buf[done];
-      if (nth->dwSignature == NTH16_SIGNATURE &&
-          nth->wBlockLength <= xferred_bytes &&
-          nth->wNdpIndex >= sizeof(nth16_t)) {
+      if (nth->dwSignature == NTH16_SIGNATURE && nth->wHeaderLength == sizeof(nth16_t) &&
+          nth->wBlockLength <= xferred_bytes && nth->wBlockLength <= NCM_RX_NTB_SIZE &&
+          nth->wNdpIndex >= sizeof(nth16_t) &&
+          nth->wNdpIndex + sizeof(ndp16_t) <= nth->wBlockLength) {
         __atomic_fetch_add(&s_diag.out_ok, 1u, __ATOMIC_RELAXED);
         s_ncm.rx_len[done] = nth->wBlockLength;
         s_ncm.rx_ndp_off[done] = nth->wNdpIndex;

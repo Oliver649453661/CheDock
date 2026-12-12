@@ -180,13 +180,8 @@ inline void drawCenteredTextBE(uint16_t* dst, int dstW, int dstH,
 }
 
 inline void drawWifiBarsBE(uint16_t* dst, int x, int y, bool up, int8_t rssi) {
-  int level = 0;
-  uint16_t activeCol = kColDim;
-  if (up) {
-    if (rssi == 0 || rssi >= -62) { level = 3; activeCol = kColOk; }
-    else if (rssi >= -76) { level = 2; activeCol = kColOk; }
-    else { level = 1; activeCol = kColLow; }
-  }
+  int level = PetBus::wifiBars(up, rssi);
+  uint16_t activeCol = level >= 2 ? kColOk : kColLow;
   drawRectBE(dst, kHudWidth, kHudHeight, x + 0, y + 5, 2, 2, level >= 1 ? activeCol : kColDim);
   drawRectBE(dst, kHudWidth, kHudHeight, x + 3, y + 3, 2, 4, level >= 2 ? activeCol : kColDim);
   drawRectBE(dst, kHudWidth, kHudHeight, x + 6, y + 1, 2, 6, level >= 3 ? activeCol : kColDim);
@@ -216,9 +211,9 @@ inline void render(uint16_t* hudBufBE, float balance, const PetBus::BridgeHudSta
 
     uint8_t pct = (br.progressPct <= 100u) ? br.progressPct : br.spoolPct;
     const int innerW = barW - 2;
-    if (pct > 0u) {
+    if (pct > 0u || br.progressPct == 0u) {
       int fillW = (static_cast<int>(pct) * innerW + 50) / 100;
-      if (fillW < 2) fillW = 2;
+      if (pct > 0u && fillW < 2) fillW = 2;
       if (fillW > innerW) fillW = innerW;
       uint16_t fillCol = (pct >= 85u) ? kColBusy : kColCyan;
       drawRectBE(hudBufBE, kHudWidth, kHudHeight, barX + 1, barY + 1, fillW, barH - 2, fillCol);

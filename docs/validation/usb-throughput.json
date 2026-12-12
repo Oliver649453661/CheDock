@@ -1,0 +1,169 @@
+{
+  "date": "2026-12-12",
+  "build_id": "837d65a5f450",
+  "host": "Windows 11 26H2",
+  "bytes_per_job": 2097152,
+  "method": "Same NCM port, transmitter and local sink. Send 2 MiB in 32 KiB chunks, then half-close. The sink starts draining after host release. USB audio pipe counts are from the Windows hub descriptors. The headset control interface remained present.",
+  "series": [
+    {
+      "audio_iso_pipes": 1,
+      "cdc": "closed",
+      "host_write_kib_s": [
+        718.52,
+        718.73,
+        717.27
+      ],
+      "release_ms": [
+        2936,
+        2935,
+        2942
+      ],
+      "median_write_kib_s": 718.52,
+      "median_release_ms": 2936,
+      "sha256_matches": 3,
+      "ncm_drops": 0
+    },
+    {
+      "audio_iso_pipes": 1,
+      "cdc": "open",
+      "host_write_kib_s": [
+        666.39,
+        667.9
+      ],
+      "release_ms": [
+        3166,
+        3159
+      ],
+      "median_write_kib_s": 667.145,
+      "median_release_ms": 3162.5,
+      "sha256_matches": 2,
+      "ncm_drops": 0
+    },
+    {
+      "audio_iso_pipes": 0,
+      "cdc": "closed",
+      "host_write_kib_s": [
+        918.43,
+        921.34,
+        919.1
+      ],
+      "release_ms": [
+        2298,
+        2292,
+        2296
+      ],
+      "median_write_kib_s": 919.1,
+      "median_release_ms": 2296,
+      "sha256_matches": 3,
+      "ncm_drops": 0
+    },
+    {
+      "audio_iso_pipes": 0,
+      "cdc": "open",
+      "host_write_kib_s": [
+        857.41,
+        857.54
+      ],
+      "release_ms": [
+        2463,
+        2460
+      ],
+      "median_write_kib_s": 857.475,
+      "median_release_ms": 2461.5,
+      "sha256_matches": 2,
+      "ncm_drops": 0
+    }
+  ],
+  "runs": {
+    "one_pipe_serial_closed_slow": {
+      "overall": "PASS",
+      "host_kib_s": 716.3,
+      "board_kib_s": 696,
+      "release_ms": 2946,
+      "initial_heap": 81072,
+      "end_heap": 81072,
+      "sink_rate_kib_s": 120,
+      "bytes_received": 6291456,
+      "peak_spool_bytes": 3995244,
+      "high_water": true,
+      "sha256_match": true,
+      "http_samples": 255,
+      "http_failures": 0,
+      "p95_ms": 23.46,
+      "max_render_ms": 15,
+      "rx_drops": 0,
+      "tx_drops": 0,
+      "reconnects": 0,
+      "failures": []
+    },
+    "one_pipe_serial_open_slow": {
+      "overall": "FAIL",
+      "host_kib_s": 667.59,
+      "board_kib_s": 648,
+      "release_ms": 3163,
+      "initial_heap": 81072,
+      "end_heap": 81072,
+      "sink_rate_kib_s": 120,
+      "bytes_received": 6291456,
+      "peak_spool_bytes": 3995144,
+      "high_water": true,
+      "sha256_match": true,
+      "http_samples": 255,
+      "http_failures": 0,
+      "p95_ms": 25.11,
+      "max_render_ms": 15,
+      "rx_drops": 0,
+      "tx_drops": 0,
+      "reconnects": 0,
+      "failures": [
+        "Test 1 failed: host=667.59 board=648 KiB/s (min 650), release=3163 ms (max 3500), sha=True, drops=(0,0)"
+      ]
+    },
+    "zero_pipes_serial_closed_standard": {
+      "overall": "FAIL",
+      "host_kib_s": 917.08,
+      "board_kib_s": 891,
+      "release_ms": 2301,
+      "initial_heap": 30012,
+      "end_heap": 81072,
+      "sink_rate_kib_s": 220,
+      "bytes_received": 6291456,
+      "peak_spool_bytes": 3995112,
+      "high_water": true,
+      "sha256_match": true,
+      "http_samples": 139,
+      "http_failures": 0,
+      "p95_ms": 25.08,
+      "max_render_ms": 16,
+      "rx_drops": 0,
+      "tx_drops": 0,
+      "reconnects": 0,
+      "failures": [
+        "Low internal SRAM before benchmark: 30012 B",
+        "Test 2 failed: sha=True, drops=(0,0), http_err=0, http_p95=25.08 ms, pet_err=0, pet_max_render=16 ms, pet_frames=43"
+      ]
+    },
+    "zero_pipes_serial_closed_slow": {
+      "overall": "PASS",
+      "host_kib_s": 919.76,
+      "board_kib_s": 894,
+      "release_ms": 2295,
+      "initial_heap": 81072,
+      "end_heap": 81072,
+      "sink_rate_kib_s": 120,
+      "bytes_received": 6291456,
+      "peak_spool_bytes": 3995176,
+      "high_water": true,
+      "sha256_match": true,
+      "http_samples": 258,
+      "http_failures": 0,
+      "p95_ms": 20.36,
+      "max_render_ms": 15,
+      "rx_drops": 0,
+      "tx_drops": 0,
+      "reconnects": 0,
+      "failures": []
+    }
+  },
+  "note": "All runs preserve their actual performance gate result. No USB audio stream was active in zero-pipe runs. Closing a terminal can free USB bandwidth on this setup. The measurement is not printer engine speed."
+}

@@ -84,6 +84,11 @@ struct PetTelemetry {
   uint32_t maxTransitionStepUs = 0;
   uint32_t lastTransitionMs = 0;
   uint32_t decodeErrors = 0;
+  uint32_t displayErrors = 0;
+  uint32_t displayFault = 0;
+  uint32_t dmaWindows = 0;
+  uint32_t dmaSplits = 0;
+  uint32_t hudUpdates = 0;
   uint32_t totalCycles = 0;
   float balance = -1.0f;
   bool balanceReady = false;
@@ -209,18 +214,31 @@ inline bool receiveEvent(PetEvent* out, TickType_t waitTicks = 0) {
   return xQueueReceive(detail::gEventQueue, out, waitTicks) == pdTRUE;
 }
 
+// Called by the TCP/IP thread, independently of the slower 5 Hz HUD samples.
+inline void setBridgeBusy(bool busy, uint32_t nowMs) {
+  if (busy || detail::gBridgeBusy.load(std::memory_order_relaxed)) {
+    detail::gBridgeLastBusyMs.store(nowMs, std::memory_order_release);
+  }
+  detail::gBridgeBusy.store(busy, std::memory_order_release);
+}
+
+inline uint8_t wifiBars(bool up, int8_t rssi) {
+  if (!up) return 0;
+  return rssi >= -62 ? 3 : (rssi >= -76 ? 2 : 1);
+}
+
 inline void updateBridgeStatus(const BridgeHudStatus& st) {
   portENTER_CRITICAL(&detail::gBridgeMux);
+  const BridgeHudStatus& old = detail::gBridgeStatus;
+  bool changed = st.printingBusy || old.state != st.state || old.wifiUp != st.wifiUp ||
+                 old.usbNcmUp != st.usbNcmUp || old.printerOnline != st.printerOnline ||
+                 wifiBars(old.wifiUp, old.wifiRssi) != wifiBars(st.wifiUp, st.wifiRssi) ||
+                 old.jobsCompleted != st.jobsCompleted;
   detail::gBridgeStatus = st;
   detail::gBridgeStatus.shortLabel[sizeof(detail::gBridgeStatus.shortLabel) - 1] = '\0';
   portEXIT_CRITICAL(&detail::gBridgeMux);
 
-  bool busy = st.printingBusy || st.state == BridgeNetState::PRINTING || st.spoolUsedBytes > 0;
-  detail::gBridgeBusy.store(busy, std::memory_order_release);
-  if (busy && st.lastActivityMs != 0) {
-    detail::gBridgeLastBusyMs.store(st.lastActivityMs, std::memory_order_release);
-  }
-  detail::gHudDirty.store(true, std::memory_order_release);
+  if (changed) detail::gHudDirty.store(true, std::memory_order_release);
 }
 
 inline void getBridgeStatus(BridgeHudStatus* out) {

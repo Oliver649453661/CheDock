@@ -1,74 +1,77 @@
 <#
 .SYNOPSIS
-  Configure a Windows Standard TCP/IP Raw-9100 printer port targeting the ESP32-S3 USB-NCM Print Bridge (172.31.247.1:9100).
-  Leaves campus Wi-Fi, system DNS, FlClash, and Tailscale routing completely untouched.
-
+  Check CheDock, create a separate RAW queue, or explicitly rebind one queue.
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\setup_windows_printer_port.ps1 -CheckOnly
+  .\scripts\setup_windows_printer_port.ps1 -CheckOnly
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\setup_windows_printer_port.ps1 -PrinterName "NPIA9DF0F (HP LaserJet Pro MFP M226dw)"
+  .\scripts\setup_windows_printer_port.ps1 -PrinterName "NPIA9DF0F (HP LaserJet Pro MFP M226dw)" -NewQueueName "CheDock - HP M226dw"
 #>
 param(
     [string]$BridgeIp = '172.31.247.1',
-    [int]$BridgePort = 9100,
+    [ValidateRange(1,65535)][int]$BridgePort = 9100,
     [string]$PortName = 'ESP32_USB_NCM_9100',
     [string]$PrinterName = '',
+    [string]$NewQueueName = '',
     [switch]$CheckOnly
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'bridge_http.ps1')
 
-Write-Host "=== CheDock USB-NCM Print Bridge Windows Port Helper ==="
-
-# 1. Verify the bridge HTTP status endpoint is reachable over USB-NCM.
-try {
-    $status = Invoke-RestMethod -Uri "http://$BridgeIp/api/status" -TimeoutSec 3
-    Write-Host ("[OK] Bridge online: usb_ip={0} wifi={1} ({2}) printer={3}:{4} ({5}) spool={6} KB" -f `
-        $status.usb_ip, $status.wifi_connected, $status.wifi_ssid, `
-        $status.printer_ip, $status.printer_port, $status.printer_method, `
-        [math]::Round($status.spool_cap / 1024))
-} catch {
-    Write-Warning "Could not reach http://$BridgeIp/api/status ($($_.Exception.Message)). Ensure ESP32-S3 USB-NCM adapter is Up."
+function Confirm-BridgePort($Port) {
+    if ($Port.PrinterHostAddress -ne $BridgeIp -or $Port.PortNumber -ne $BridgePort -or
+        [string]$Port.Protocol -notin @('RAW','1') -or $Port.SNMPEnabled) {
+        throw "Port '$PortName' already exists with incompatible settings. It will not be changed."
+    }
 }
 
-# 2. Locate target printer (auto-detect HP M226dw / NPIA9DF0F if not explicitly supplied).
-$printers = Get-Printer -ErrorAction SilentlyContinue
+$st = Get-CheDockStatus $BridgeIp
+if (!$st.usb_up -or $st.usb_ip -ne $BridgeIp) { throw 'Not connected to the expected CheDock USB adapter.' }
+Write-Host "CheDock $($st.firmware) on $BridgeIp, printer $($st.printer_ip):$($st.printer_port) ($($st.printer_method)), online=$($st.printer_online)"
+$printers = @(Get-Printer)
+$explicitSource = [bool]$PrinterName
 if (!$PrinterName) {
-    $auto = $printers | Where-Object { $_.Name -match 'NPIA9DF0F|M226|M225' } | Select-Object -First 1
-    if ($auto) { $PrinterName = $auto.Name }
+    $matchesFound = @($printers | Where-Object { $_.Name -match 'NPIA9DF0F|M226|M225' -and $_.PortName -ne $PortName })
+    if ($matchesFound.Count -eq 1) { $PrinterName = $matchesFound[0].Name }
 }
-if ($PrinterName) {
-    $target = $printers | Where-Object { $_.Name -eq $PrinterName } | Select-Object -First 1
-    if (!$target) { throw "Printer '$PrinterName' not found. Installed printers: $(($printers.Name) -join ', ')" }
-    Write-Host "[INFO] Target printer: $($target.Name) (current port: $($target.PortName))"
+$source = $printers | Where-Object Name -eq $PrinterName
+if (!$source) { throw 'Specify exactly one installed source queue with -PrinterName.' }
+Write-Host "Source: $($source.Name) / $($source.DriverName) / $($source.PortName)"
+$existing = Get-PrinterPort -Name $PortName -ErrorAction SilentlyContinue
+if ($existing) { Confirm-BridgePort $existing }
+Write-Host "RAW port $PortName -> $($BridgeIp):$BridgePort, present=$([bool]$existing)"
+$dest = $printers | Where-Object Name -eq $NewQueueName
+if ($NewQueueName) {
+    if ($NewQueueName -eq $PrinterName) { throw 'Choose a distinct name for the new queue.' }
+    if ($dest -and ($dest.DriverName -ne $source.DriverName -or $dest.PortName -ne $PortName)) {
+        throw 'An unrelated queue already uses that name. No changes made.'
+    }
+    Write-Host "Separate queue: $NewQueueName, present=$([bool]$dest)"
+}
+if ($CheckOnly) { return }
+if (!$NewQueueName -and !$explicitSource) { throw 'Use -NewQueueName to create a queue, or specify -PrinterName explicitly to rebind one.' }
+Assert-CheDockIdle $st
+if (!$st.printer_found -or !$st.printer_online -or $st.printer_method -eq 'override') {
+    throw 'CheDock must point to an online printer, not a temporary test sink.'
+}
+if (!$NewQueueName -and $source.JobCount -gt 0) { throw 'The source queue is busy.' }
+$defaultBefore = Get-CimInstance Win32_Printer -Filter 'Default = TRUE'
+if (!$existing) {
+    Add-PrinterPort -Name $PortName -PrinterHostAddress $BridgeIp -PortNumber $BridgePort
+    Confirm-BridgePort (Get-PrinterPort -Name $PortName)
+}
+if ($NewQueueName) {
+    if (!$dest) {
+        Add-Printer -Name $NewQueueName -PortName $PortName -DriverName $source.DriverName -PrintProcessor $source.PrintProcessor -Datatype RAW
+    }
+    $created = Get-Printer -Name $NewQueueName
+    if ($created.DriverName -ne $source.DriverName -or $created.PortName -ne $PortName -or $created.Shared) {
+        throw 'New printer queue settings failed verification.'
+    }
+    if ((Get-Printer -Name $PrinterName).PortName -ne $source.PortName) { throw 'Source queue changed during setup.' }
+    Restore-CheDockDefaultPrinter $defaultBefore $NewQueueName
+    Write-Host "Verified separate queue: $NewQueueName. Source and default preserved."
 } else {
-    Write-Warning "No HP M226dw/NPIA9DF0F printer auto-detected. Pass -PrinterName to bind a specific printer."
-}
-
-$existingPort = Get-PrinterPort -Name $PortName -ErrorAction SilentlyContinue
-if ($existingPort) {
-    Write-Host "[INFO] Port '$PortName' already exists (Host=$($existingPort.PrinterHostAddress), Port=$($existingPort.PortNumber), SNMP=$($existingPort.SNMPEnabled))"
-} else {
-    Write-Host "[INFO] Port '$PortName' does not exist yet (would create Raw TCP ${BridgeIp}:${BridgePort}, SNMP=off)."
-}
-
-if ($CheckOnly) {
-    Write-Host "[CheckOnly] No Windows configuration changes were made."
-    exit 0
-}
-
-# Creating/updating printer ports requires elevated privileges on Windows.
-$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
-if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-    throw "Modifying Windows printer ports requires an Administrator PowerShell prompt. Re-run elevated, or pass -CheckOnly."
-}
-
-if (!$existingPort) {
-    Add-PrinterPort -Name $PortName -PrinterHostAddress $BridgeIp -PortNumber $BridgePort -SNMP 0
-    Write-Host "[OK] Created Standard TCP/IP Raw port '$PortName' -> ${BridgeIp}:${BridgePort} (SNMP disabled)."
-}
-
-if ($PrinterName) {
     Set-Printer -Name $PrinterName -PortName $PortName
-    Write-Host "[OK] Switched printer '$PrinterName' to port '$PortName' (${BridgeIp}:${BridgePort})."
-    Write-Host "[NOTE] Windows DNS, hosts file, Wi-Fi routing, and proxy settings were not modified."
+    if ((Get-Printer -Name $PrinterName).PortName -ne $PortName) { throw 'Port change failed verification.' }
+    Write-Host "Switched $PrinterName to $PortName."
 }

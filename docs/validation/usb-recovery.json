@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-12",
+  "firmware": "1.0.1",
+  "build_id": "837d65a5f450",
+  "manual_reconnect": {
+    "build_id": "837d65a5f450",
+    "reconnect_ms": 3323,
+    "pre_uptime": 7,
+    "post_uptime": 14,
+    "wifi_same": true,
+    "target_same": true,
+    "display_ok": true,
+    "ncm_recoveries": 0,
+    "manual_delta": 1,
+    "spi_errors": 0,
+    "in_fail": 0,
+    "out_fail": 0
+  },
+  "stress": {
+    "overall_result": "FAIL",
+    "scope": "Separate run with a throttled USB sink. Serial validation was active during the interrupted 6 MiB test.",
+    "interrupted_transfer": {
+      "bytes": 6291456,
+      "slow_sink_rate_kbps": 120,
+      "sha256_match": false,
+      "ncm_rx_drops_delta": 0,
+      "ncm_tx_drops_delta": 142,
+      "http_errors": 9
+    },
+    "automatic_usb_reconnects": 1,
+    "job_errors": 1,
+    "subsequent_endurance": {
+      "pass": true,
+      "jobs": 36,
+      "verified_jobs": 36,
+      "bytes_checked": 75497472,
+      "elapsed_ms": 227361,
+      "http_samples": 1018,
+      "http_errors": 0,
+      "max_render_ms": 17,
+      "peak_spool": 9652,
+      "recoveries": 0,
+      "tx_timeouts": 0
+    },
+    "printer_restored_ms": 226
+  },
+  "scope": "A USB reconnect restores service, not the in-flight job. Subsequent SHA-256 checks cover separate jobs."
+}

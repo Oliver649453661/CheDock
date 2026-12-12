@@ -1,141 +1,152 @@
 {
-    "timestamp":  "2026-12-11 22:10:39",
-    "bridge_ip":  "172.31.247.1",
-    "host_bind_ip":  "172.31.247.2",
-    "sink_port":  19100,
-    "result":  "PASS",
-    "nic_check":  {
-                      "interface_alias":  "以太网 4",
-                      "host_ip":  "172.31.247.2",
-                      "network_category":  "Public",
-                      "has_ipv4_gateway":  false,
-                      "ncm_owns_default_route":  false,
-                      "non_ncm_default_routes":  [
-                                                     "WLAN:10.81.143.254(metric=0)"
-                                                 ],
-                      "ipv4_dns_servers":  [
-                                               "172.31.247.1"
-                                           ],
-                      "dns_note":  "ESP-IDF 5.4 dhcpserver.c unconditionally emits Option 6 (server_ip) when OFFER_DNS=0; host default route remains isolated.",
-                      "routing_isolated":  true
-                  },
-    "preflight":  {
-                      "http_ms":  43.79,
-                      "usb_ip":  "172.31.247.1",
-                      "wifi_connected":  true,
-                      "wifi_ssid":  "<redacted>",
-                      "printer_found":  true,
-                      "printer_ip":  "192.168.1.135",
-                      "printer_port":  9100,
-                      "printer_method":  "nvs",
-                      "spool_cap":  4194304,
-                      "free_heap_internal":  80496,
-                      "free_psram":  3932276,
-                      "ncm_rx_drops":  0,
-                      "ncm_tx_drops":  0,
-                      "pet_decode_errors":  0,
-                      "pet_max_render_ms":  11
-                  },
-    "http_verb_safety":  [
-                             {
-                                 "path":  "/api/cancel",
-                                 "status":  405,
-                                 "pass":  true
-                             },
-                             {
-                                 "path":  "/api/printer",
-                                 "status":  405,
-                                 "pass":  true
-                             },
-                             {
-                                 "path":  "/api/reboot",
-                                 "status":  405,
-                                 "pass":  true
-                             }
-                         ],
-    "smoke_test":  {
-                       "pass":  true,
-                       "accepted":  true,
-                       "bytes":  4096,
-                       "sha256_match":  true,
-                       "sink_error":  null,
-                       "send_error":  null
-                   },
-    "test1_fast_ingest":  {
-                              "pass":  true,
-                              "bytes":  2097152,
-                              "send_ms":  2221,
-                              "pc_release_ms":  2290,
-                              "ingest_kbps":  922.06,
-                              "esp_last_ingest_kbps":  894,
-                              "mid_spool_used":  2017241,
-                              "drain_ms":  2208,
-                              "drain_kbps":  927.49,
-                              "bytes_received":  2097152,
-                              "sha256_match":  true,
-                              "ncm_rx_drops_delta":  0,
-                              "ncm_tx_drops_delta":  0,
-                              "send_error":  null,
-                              "sink_error":  null
-                          },
-    "test2_backpressure_concurrent":  {
-                                          "pass":  true,
-                                          "bytes":  6291456,
-                                          "slow_sink_rate_kbps":  220,
-                                          "send_ms":  9434,
-                                          "pc_release_ms":  9728,
-                                          "drain_ms":  27936,
-                                          "drain_kbps":  219.93,
-                                          "bytes_received":  6291456,
-                                          "sha256_match":  true,
-                                          "spool_peak_observed":  3994952,
-                                          "spool_peak_reported":  3995128,
-                                          "ncm_rx_drops_delta":  0,
-                                          "ncm_tx_drops_delta":  0,
-                                          "ncm_rx_pauses_delta":  0,
-                                          "http_polls":  131,
-                                          "http_errors":  0,
-                                          "http_avg_ms":  25.02,
-                                          "http_p95_ms":  40.69,
-                                          "http_max_ms":  44.71,
-                                          "pet_distinct_frames":  41,
-                                          "pet_max_render_ms":  14,
-                                          "pet_decode_errors":  0,
-                                          "send_error":  null,
-                                          "sink_error":  null
-                                      },
-    "test3_multijob_pjl":  {
-                               "pass":  true,
-                               "job_a_bytes":  262144,
-                               "job_a_sha256_match":  true,
-                               "pjl_echo_match":  true,
-                               "pjl_reply_len":  44,
-                               "esp_rx_bytes_delta":  44,
-                               "job_b_bytes":  524288,
-                               "job_b_sha256_match":  true,
-                               "jobs_delta":  2
-                           },
-    "test4_cancel_recovery":  {
-                                  "pass":  true,
-                                  "was_active_before_cancel":  true,
-                                  "spool_before_cancel":  969388,
-                                  "cancel_clear_ms":  17,
-                                  "cleared_to_idle":  true,
-                                  "post_cancel_sanity_sha256_match":  true,
-                                  "post_cancel_sanity_bytes":  131072
-                              },
-    "postflight":  {
-                       "free_heap_internal_before":  80496,
-                       "free_heap_internal_after":  80496,
-                       "heap_drift_bytes":  0,
-                       "free_psram_after":  3929812,
-                       "total_ncm_rx_drops_delta":  0,
-                       "total_ncm_tx_drops_delta":  0,
-                       "pet_decode_errors":  0,
-                       "pet_max_render_ms":  11,
-                       "jobs_completed_delta":  6
-                   },
-    "failures":  [
-
-                 ]
+  "timestamp": "2026-12-12 21:10:00",
+  "bridge_ip": "172.31.247.1",
+  "host_bind_ip": "172.31.247.2",
+  "sink_port": 19100,
+  "result": "PASS",
+  "nic_check": {
+    "host_ip": "172.31.247.2",
+    "network_category": "Public",
+    "has_ipv4_gateway": false,
+    "ncm_owns_default_route": false,
+    "dns_note": "ESP-IDF 5.4 dhcpserver.c unconditionally emits Option 6 (server_ip) when OFFER_DNS=0; host default route remains isolated.",
+    "routing_isolated": true
+  },
+  "preflight": {
+    "http_ms": 50.44,
+    "usb_ip": "172.31.247.1",
+    "wifi_connected": true,
+    "firmware": "1.0.1",
+    "build_id": "837d65a5f450",
+    "printer_found": true,
+    "printer_port": 9100,
+    "printer_method": "nvs",
+    "spool_cap": 4194304,
+    "free_heap_internal": 81072,
+    "free_psram": 3913228,
+    "ncm_rx_drops": 0,
+    "ncm_tx_drops": 142,
+    "pet_decode_errors": 0,
+    "pet_max_render_ms": 10
+  },
+  "http_verb_safety": [
+    {
+      "path": "/api/cancel",
+      "status": 405,
+      "pass": true
+    },
+    {
+      "path": "/api/printer",
+      "status": 405,
+      "pass": true
+    },
+    {
+      "path": "/api/pet",
+      "status": 405,
+      "pass": true
+    },
+    {
+      "path": "/api/reboot",
+      "status": 405,
+      "pass": true
+    }
+  ],
+  "smoke_test": {
+    "pass": true,
+    "accepted": true,
+    "bytes": 4096,
+    "sha256_match": true,
+    "sink_error": null,
+    "send_error": null
+  },
+  "test1_fast_ingest": {
+    "pass": true,
+    "bytes": 2097152,
+    "send_ms": 2857,
+    "pc_release_ms": 2944,
+    "ingest_kbps": 716.77,
+    "handoff_kib_per_sec": 695.65,
+    "minimum_kib_per_sec": 650,
+    "maximum_release_ms": 3500,
+    "esp_last_ingest_kbps": 697,
+    "mid_spool_used": 2017241,
+    "drain_ms": 2881,
+    "drain_kbps": 710.71,
+    "bytes_received": 2097152,
+    "sha256_match": true,
+    "ncm_rx_drops_delta": 0,
+    "ncm_tx_drops_delta": 0,
+    "send_error": null,
+    "sink_error": null
+  },
+  "test2_backpressure_concurrent": {
+    "pass": true,
+    "bytes": 6291456,
+    "slow_sink_rate_kbps": 220,
+    "send_ms": 12586,
+    "pc_release_ms": 12744,
+    "drain_ms": 27930,
+    "drain_kbps": 219.97,
+    "bytes_received": 6291456,
+    "sha256_match": true,
+    "spool_peak_observed": 3311624,
+    "high_water_observed": false,
+    "spool_peak_reported": 3311624,
+    "ncm_rx_drops_delta": 0,
+    "ncm_tx_drops_delta": 0,
+    "ncm_rx_pauses_delta": 0,
+    "http_polls": 133,
+    "http_errors": 0,
+    "http_avg_ms": 19.19,
+    "http_p95_ms": 36.43,
+    "http_max_ms": 51.67,
+    "pet_distinct_frames": 42,
+    "pet_max_render_ms": 15,
+    "pet_decode_errors": 0,
+    "send_error": null,
+    "sink_error": null
+  },
+  "test3_multijob_pjl": {
+    "pass": true,
+    "job_a_bytes": 262144,
+    "job_a_sha256_match": true,
+    "pjl_echo_match": true,
+    "pjl_reply_len": 44,
+    "esp_rx_bytes_delta": 44,
+    "job_b_bytes": 524288,
+    "job_b_sha256_match": true,
+    "jobs_delta": 2
+  },
+  "test4_cancel_recovery": {
+    "pass": true,
+    "was_active_before_cancel": true,
+    "spool_before_cancel": 968665,
+    "cancel_clear_ms": 5,
+    "cleared_to_idle": true,
+    "post_cancel_sanity_sha256_match": true,
+    "post_cancel_sanity_bytes": 131072
+  },
+  "postflight": {
+    "free_heap_internal_before": 81072,
+    "free_heap_internal_at_3s": 81072,
+    "settle_seconds": 3,
+    "free_heap_internal_after": 81072,
+    "heap_drift_bytes": 0,
+    "free_psram_after": 3910540,
+    "total_ncm_rx_drops_delta": 0,
+    "total_ncm_tx_drops_delta": 0,
+    "pet_decode_errors": 0,
+    "pet_max_render_ms": 11,
+    "jobs_completed_delta": 6,
+    "job_errors_delta": 0,
+    "display_errors": 0,
+    "ncm_in_fail_delta": 0,
+    "ncm_out_fail_delta": 0,
+    "ncm_recoveries_delta": 0
+  },
+  "failures": [],
+  "restore_ms": 230,
+  "host_os": "Windows 11 26H2",
+  "usb_audio_pipes_observed": 1,
+  "scope": "Standard paper-free run. Separate interrupted stress sample and recovery are reported in usb-recovery.json."
 }

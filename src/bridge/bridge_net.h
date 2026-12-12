@@ -22,6 +22,7 @@
 #include "lwip/pbuf.h"
 #include "../core/event_bus.h"
 #include "bridge_spool.h"
+#include "bridge_relay.h"
 
 // Device-side MAC for TinyUSB NCM & esp_netif; host-side MAC flips LSB so they never collide.
 extern "C" {
@@ -46,6 +47,7 @@ typedef struct {
   uint8_t rx_armed;
 } ncm_diag_t;
 uint8_t tud_network_mac_address[6] = {0x02, 0x54, 0x50, 0x10, 0x20, 0x00};
+bool ncm_link_active(void);
 void ncm_request_rx_resume(void);
 uint32_t ncm_get_rx_pause_count(void);
 void ncm_get_diag(ncm_diag_t* out);
@@ -54,6 +56,7 @@ bool ncm_try_xmit(void* ref, uint16_t arg);
 
 namespace PrintBridge {
 
+constexpr const char* kFirmwareVersion = "1.0.1";
 constexpr const char* kPrinterHost = "NPIA9DF0F";
 constexpr uint16_t kPrinterPort = 9100;
 constexpr uint16_t kIppPort = 631;
@@ -83,6 +86,9 @@ struct Snapshot {
   bool printerOnline;
   bool printingNow;
   bool drainingNow;
+  bool rawConnected;
+  bool ippActive;
+  uint8_t progressPct;
   IPAddress printerIp;
   uint16_t printerPort;
   char printerMethod[24];
@@ -137,12 +143,15 @@ inline bool gRxWantResume = false;
 
 // Bridge control task & discovery / override flags.
 inline TaskHandle_t gCtrlTask = nullptr;
-inline std::atomic<bool> gUsbLinkReady{false};
 inline std::atomic<bool> gRescanRequested{false};
-inline std::atomic<bool> gCancelRequested{false};
 inline std::atomic<bool> gManualOverride{false};
 inline std::atomic<bool> gManualPersist{false};
 inline std::atomic<bool> gNvsDirty{false};
+inline std::atomic<bool> gUsbReconnectRequested{false};
+inline std::atomic<bool> gUsbCycling{false};
+inline std::atomic<uint32_t> gUsbRecoveries{0};
+inline std::atomic<uint32_t> gUsbManualReconnects{0};
+inline std::atomic<uint32_t> gTxTimeouts{0};
 inline std::atomic<uint8_t> gPendingRebootMode{0};  // 0=none, 1=normal, 2=bootloader
 
 // Protected by gStatsMux.
@@ -156,6 +165,9 @@ inline bool gPrinterFound = false;
 inline bool gPrinterOnline = false;
 inline bool gPrintingNow = false;
 inline bool gDrainingNow = false;
+inline bool gRawConnected = false;
+inline bool gIppActive = false;
+inline uint8_t gProgressPct = 255;
 inline IPAddress gPrinterIp(0, 0, 0, 0);
 inline uint16_t gPrinterPort = kPrinterPort;
 inline char gPrinterMethod[24] = "none";
@@ -199,7 +211,8 @@ inline bool gPcWriteClosed = false;
 inline uint32_t gPcWithheldRecv = 0;
 inline uint32_t gPcHalfCloseMs = 0;
 inline uint32_t gPcLastRxMs = 0;
-inline uint32_t gJobRxBackBytes = 0;
+inline PrintSpooler::JobEntry* gPcJob = nullptr;
+inline TcpRelay gPjlReply{};
 
 inline bool gPrnConnecting = false;
 inline bool gPrnConnected = false;
@@ -211,14 +224,16 @@ inline uint32_t gPrnLastActivityMs = 0;
 inline uint32_t gPrnFinAtMs = 0;
 inline uint8_t gPrnRetries = 0;
 inline uint32_t gPrnRetryAfterMs = 0;
-inline uint32_t gCurrentJobId = 0;
 
 // Optional lightweight IPP (TCP:631) transparent proxy state (single session, tiT-only).
 inline struct tcp_pcb* gIppPcPcb = nullptr;
 inline struct tcp_pcb* gIppPrnPcb = nullptr;
 inline bool gIppPrnConnected = false;
-inline uint8_t gIppPendingBuf[2048];
-inline uint16_t gIppPendingLen = 0;
+inline TcpRelay gIppRequest{}, gIppReply{};
+inline bool gIppPcFin = false;
+inline bool gIppFinSent = false;
+inline bool gIppPrnFin = false;
+inline uint32_t gIppActivityMs = 0;
 
 inline bool isUsbSubnetIp(const IPAddress& ip) {
   return ip[0] == kUsbIp[0] && ip[1] == kUsbIp[1] && ip[2] == kUsbIp[2];
@@ -247,8 +262,15 @@ inline void setPrinterState(bool found, bool online, const IPAddress& ip, uint16
 inline void syncSpoolStatsInTcpip() {
   bool pcOpen = (gPcPcb != nullptr);
   bool hasJob = gSpooler.hasActiveJob();
-  bool printing = pcOpen || hasJob || (gPrnPcb != nullptr);
-  bool draining = !pcOpen && (hasJob || gPrnPcb != nullptr);
+  bool ipp = gIppPcPcb || gIppPrnPcb;
+  bool printing = ipp || hasJob || gPrnPcb;
+  bool draining = hasJob && !gSpooler.ingestJob();
+  const auto* front = gSpooler.frontJob();
+  uint8_t pct = 255;
+  if (front && front->sealed && front->bytesRx) {
+    uint32_t acked = front->bytesTx - gPrnUnackedBytes;
+    pct = static_cast<uint8_t>((static_cast<uint64_t>(acked) * 100u) / front->bytesRx);
+  }
   uint32_t cap = gSpooler.capacity();
   uint32_t used = gSpooler.used();
   uint32_t peak = gSpooler.peakUsed();
@@ -258,12 +280,16 @@ inline void syncSpoolStatsInTcpip() {
   portENTER_CRITICAL(&gStatsMux);
   gPrintingNow = printing;
   gDrainingNow = draining;
+  gRawConnected = pcOpen;
+  gIppActive = ipp;
+  gProgressPct = pct;
   gSpoolCapSnapshot = cap;
   gSpoolUsedSnapshot = used;
   gSpoolPeakSnapshot = peak;
   gSpoolJobsSnapshot = jobs;
   if (printing) gLastActivityMs = now;
   portEXIT_CRITICAL(&gStatsMux);
+  PetBus::setBridgeBusy(printing, now);
 }
 
 // Zero-malloc PSRAM RX Ethernet slab pool (8-slot internal DRAM fallback if PSRAM absent).
@@ -332,7 +358,7 @@ inline void freeRxSlab(void* buffer) {
 // USB-NCM esp_netif glue (event-driven TX, zero vTaskDelay polling)
 // =========================================================================
 inline esp_err_t ncmTransmit(void* /*h*/, void* buffer, size_t len) {
-  if (!tud_ready() || len == 0 || len > CFG_TUD_NET_MTU || !gNcmTxMutex) {
+  if (gUsbCycling.load() || !tud_ready() || !ncm_link_active() || len == 0 || len > CFG_TUD_NET_MTU || !gNcmTxMutex) {
     portENTER_CRITICAL(&gStatsMux);
     gNcmTxDrops++;
     portEXIT_CRITICAL(&gStatsMux);
@@ -347,7 +373,7 @@ inline esp_err_t ncmTransmit(void* /*h*/, void* buffer, size_t len) {
   bool ok = false;
   uint32_t deadline = millis() + 120u;
   for (;;) {
-    if (!tud_ready()) break;
+    if (gUsbCycling.load() || !tud_ready() || !ncm_link_active()) break;
     if (ncm_try_xmit(buffer, static_cast<uint16_t>(len))) {
       portENTER_CRITICAL(&gStatsMux);
       gNcmTxPkts++;
@@ -356,7 +382,10 @@ inline esp_err_t ncmTransmit(void* /*h*/, void* buffer, size_t len) {
       break;
     }
     int32_t rem = static_cast<int32_t>(deadline - millis());
-    if (rem <= 0) break;
+    if (rem <= 0) {
+      gTxTimeouts.fetch_add(1u, std::memory_order_relaxed);
+      break;
+    }
     xSemaphoreTake(gNcmTxSpaceSem, pdMS_TO_TICKS(rem > 25 ? 25 : rem));
   }
   xSemaphoreGive(gNcmTxMutex);
@@ -498,12 +527,39 @@ inline void reopenPcWindowIfReady() {
 inline void ensurePrinterConnecting();
 inline bool pumpPrinterTx(struct tcp_pcb* callerPcb = nullptr);
 
+inline bool pcOwnsFront() {
+  return gPcJob && gPcJob == gSpooler.frontJob();
+}
+
+inline bool detachPc(bool abortIt) {
+  if (gPrnPcb && gPjlReply.pending()) tcp_recved(gPrnPcb, gPjlReply.pending());
+  gPjlReply.reset();
+  if (gPcPcb && !abortIt && gPcWithheldRecv) tcp_recved(gPcPcb, static_cast<uint16_t>(gPcWithheldRecv));
+  gPcWithheldRecv = 0;
+  gPcWriteClosed = false;
+  gPcJob = nullptr;
+  return closePcbClean(&gPcPcb, abortIt);
+}
+
+inline void pumpPjlReply() {
+  if (!pcOwnsFront()) return;
+  uint16_t sent = gPjlReply.pump(gPrnPcb, gPcPcb);
+  if (!sent) return;
+  if (gPcWriteClosed) gPcHalfCloseMs = millis();
+  gPrnLastActivityMs = millis();
+  portENTER_CRITICAL(&gStatsMux);
+  gTotalRxBytes += sent;
+  portEXIT_CRITICAL(&gStatsMux);
+}
+
 // Returns true iff callerPcb was aborted via tcp_abort() during finalization.
 inline bool finishFrontJobInTcpip(bool ok, const char* errReason, struct tcp_pcb* callerPcb = nullptr) {
   PrintSpooler::JobEntry* j = gSpooler.frontJob();
-  uint32_t jobBytes = j ? j->bytesTx : 0;
-  uint32_t elapsed = j ? (millis() - j->startedMs) : 0;
-  uint32_t jobId = gCurrentJobId;
+  if (!j) return false;
+  uint32_t jobBytes = j->bytesTx;
+  uint32_t elapsed = millis() - j->startedMs;
+  uint32_t jobId = j->id;
+  bool ownsPc = pcOwnsFront();
   bool callerAborted = false;
 
   struct tcp_pcb* prnWas = gPrnPcb;
@@ -535,14 +591,11 @@ inline bool finishFrontJobInTcpip(bool ok, const char* errReason, struct tcp_pcb
   gPrnRetries = 0;
   gPrnRetryAfterMs = 0;
 
-  // Only close gPcPcb when no newer queued job owns the PC connection.
-  if (gPcPcb && !gSpooler.hasActiveJob() && (gPcWriteClosed || !ok)) {
+  if (ownsPc) {
     struct tcp_pcb* pcWas = gPcPcb;
-    if (closePcbClean(&gPcPcb, !ok) && pcWas == callerPcb) callerAborted = true;
-    gPcWriteClosed = false;
-    gPcWithheldRecv = 0;
-    gJobRxBackBytes = 0;
+    if (detachPc(!ok) && pcWas == callerPcb) callerAborted = true;
   }
+  gPjlReply.reset();
 
   reopenPcWindowIfReady();
   syncSpoolStatsInTcpip();
@@ -550,7 +603,7 @@ inline bool finishFrontJobInTcpip(bool ok, const char* errReason, struct tcp_pcb
 
   // Immediately kick next queued back-to-back job if present in the 4 MB spooler.
   if (gSpooler.hasActiveJob()) {
-    gCurrentJobId = ++gJobIdCounter;
+    if (pcOwnsFront() && gPcWriteClosed) gPcHalfCloseMs = millis();
     ensurePrinterConnecting();
   }
   return callerAborted;
@@ -561,46 +614,33 @@ inline err_t prnRecvCb(void* /*arg*/, struct tcp_pcb* tpcb, struct pbuf* p, err_
     if (p) pbuf_free(p);
     return ERR_OK;
   }
-  if (err != ERR_OK || p == nullptr) {
+  if (err != ERR_OK || !p) {
+    if (p) pbuf_free(p);
     gPrnRemoteClosed = true;
-    bool aborted = false;
-    if (gPrnHalfClosed && gPrnUnackedBytes == 0) {
-      aborted = finishFrontJobInTcpip(true, nullptr, tpcb);
-    } else if (!gSpooler.isFrontDrained()) {
-      // Printer closed prematurely while job bytes remain.
-      aborted = finishFrontJobInTcpip(false, "printer_closed_early", tpcb);
+    if (err != ERR_OK || !gSpooler.isFrontDrained()) {
+      return finishFrontJobInTcpip(false, "printer_closed_early", tpcb) ? ERR_ABRT : ERR_OK;
     }
-    return aborted ? ERR_ABRT : ERR_OK;
+    if (gPrnHalfClosed && !gPrnUnackedBytes) {
+      if (gPjlReply.pending()) {
+        // The printer PCB can enter TIME_WAIT now. The PC ACK callback drains
+        // the remaining, already copied reply before reporting completion.
+        tcp_recved(tpcb, gPjlReply.pending());
+        gPrnConnected = false;
+        return closePcbClean(&gPrnPcb, false) ? ERR_ABRT : ERR_OK;
+      }
+      return finishFrontJobInTcpip(true, nullptr, tpcb) ? ERR_ABRT : ERR_OK;
+    }
+    return ERR_OK;
   }
 
-  uint16_t len = p->tot_len;
   gPrnLastActivityMs = millis();
-
-  // Forward bidirectional PJL status replies back to PC while PC socket is still open.
-  if (gPcPcb && len > 0) {
-    uint16_t off = 0;
-    uint8_t tmp[512];
-    while (off < len) {
-      uint16_t snd = tcp_sndbuf(gPcPcb);
-      if (snd == 0) break;
-      uint16_t chunk = len - off;
-      if (chunk > sizeof(tmp)) chunk = sizeof(tmp);
-      if (chunk > snd) chunk = snd;
-      pbuf_copy_partial(p, tmp, chunk, off);
-      if (tcp_write(gPcPcb, tmp, chunk, TCP_WRITE_FLAG_COPY) != ERR_OK) break;
-      off += chunk;
-    }
-    if (off > 0) {
-      tcp_output(gPcPcb);
-      gJobRxBackBytes += off;
-      portENTER_CRITICAL(&gStatsMux);
-      gTotalRxBytes += off;
-      portEXIT_CRITICAL(&gStatsMux);
-      if (gPcWriteClosed) gPcHalfCloseMs = millis();
-    }
+  if (pcOwnsFront()) {
+    if (!gPjlReply.append(p)) return ERR_MEM;
+    pumpPjlReply();
+  } else {
+    // A late PJL reply must never reach the next job's (different) client.
+    tcp_recved(tpcb, p->tot_len);
   }
-
-  tcp_recved(tpcb, len);
   pbuf_free(p);
   return ERR_OK;
 }
@@ -614,7 +654,7 @@ inline err_t prnSentCb(void* /*arg*/, struct tcp_pcb* tpcb, u16_t acked) {
   if (pumpPrinterTx(tpcb)) return ERR_ABRT;
 
   if (gPrnPcb == tpcb && gPrnHalfClosed && gPrnUnackedBytes == 0) {
-    if (!gPcPcb || gPrnRemoteClosed) {
+    if (!gPjlReply.pending() && (!pcOwnsFront() || gPrnRemoteClosed)) {
       if (finishFrontJobInTcpip(true, nullptr, tpcb)) return ERR_ABRT;
     }
   }
@@ -678,7 +718,10 @@ inline err_t prnPollCb(void* /*arg*/, struct tcp_pcb* tpcb) {
   if (gPrnPcb != tpcb) return ERR_OK;
 
   if (gPrnHalfClosed && gPrnUnackedBytes == 0) {
-    if (!gPcPcb || gPrnRemoteClosed || (now - gPrnFinAtMs >= kPjlLingerMs)) {
+    pumpPjlReply();
+    now = millis();
+    if (!gPjlReply.pending() && (!pcOwnsFront() || gPrnRemoteClosed ||
+        (now - gPrnFinAtMs >= kPjlLingerMs && now - gPcHalfCloseMs >= kPjlLingerMs))) {
       return finishFrontJobInTcpip(true, nullptr, tpcb) ? ERR_ABRT : ERR_OK;
     }
   }
@@ -709,7 +752,7 @@ inline err_t prnConnectedCb(void* /*arg*/, struct tcp_pcb* tpcb, err_t err) {
 }
 
 inline void ensurePrinterConnecting() {
-  if (gPrnPcb || gPrnConnecting || !gSpooler.hasActiveJob()) return;
+  if (gPrnPcb || gPrnConnecting || gPrnRemoteClosed || !gSpooler.hasActiveJob()) return;
   uint32_t now = millis();
   if (gPrnRetryAfterMs != 0 && static_cast<int32_t>(now - gPrnRetryAfterMs) < 0) return;
 
@@ -807,7 +850,7 @@ inline bool pumpPrinterTx(struct tcp_pcb* callerPcb) {
       gPrnHalfClosed = true;
       gPrnFinAtMs = millis();
       tcp_output(gPrnPcb);
-      if (gPrnUnackedBytes == 0 && (!gPcPcb || gPrnRemoteClosed)) {
+      if (!gPrnUnackedBytes && !gPjlReply.pending() && (!pcOwnsFront() || gPrnRemoteClosed)) {
         return finishFrontJobInTcpip(true, nullptr, callerPcb);
       }
     }
@@ -815,294 +858,278 @@ inline bool pumpPrinterTx(struct tcp_pcb* callerPcb) {
   return false;
 }
 
-inline err_t pcRecvCb(void* /*arg*/, struct tcp_pcb* tpcb, struct pbuf* p, err_t err) {
+// A TCP reset or an idle timeout before FIN must not turn a truncated job
+// into a successful print. A queued sender only owns the unsealed tail.
+inline bool abortPcIngest(tcp_pcb* caller, const char* reason) {
+  if (pcOwnsFront() && !gPcWriteClosed) return finishFrontJobInTcpip(false, reason, caller);
+  if (gPcJob && !gPcWriteClosed) {
+    gSpooler.abortIngestJob();
+    portENTER_CRITICAL(&gStatsMux);
+    gJobErrors++;
+    snprintf(gLastError, sizeof(gLastError), "%s", reason);
+    portEXIT_CRITICAL(&gStatsMux);
+    PetBus::postPrintError(-1);
+  }
+  bool aborted = detachPc(true);
+  if (gPrnRemoteClosed && !gPrnPcb) finishFrontJobInTcpip(true, nullptr);
+  syncSpoolStatsInTcpip();
+  notifyCtrlTask();
+  return aborted;
+}
+
+inline err_t pcRecvCb(void*, tcp_pcb* tpcb, pbuf* p, err_t err) {
   if (tpcb != gPcPcb) {
     if (p) pbuf_free(p);
     return ERR_OK;
   }
+  if (err != ERR_OK) {
+    if (p) pbuf_free(p);
+    return abortPcIngest(tpcb, "pc_read_error") ? ERR_ABRT : ERR_OK;
+  }
 
   uint32_t now = millis();
-  if (err != ERR_OK || p == nullptr) {
-    // PC finished sending job (FIN).
-    PrintSpooler::JobEntry* ing = gSpooler.ingestJob();
-    uint32_t rxBytes = ing ? ing->bytesRx : 0;
-    uint32_t ingestMs = ing ? (now - ing->startedMs) : 0;
-    if (rxBytes > 0) {
-      uint32_t kbps = (ingestMs > 0) ? static_cast<uint32_t>((static_cast<uint64_t>(rxBytes) * 1000u) / (ingestMs * 1024u)) : 0;
-      portENTER_CRITICAL(&gStatsMux);
-      gLastIngestKbps = kbps;
-      portEXIT_CRITICAL(&gStatsMux);
+  if (!p) {
+    if (!gPcJob) {
+      // A TCP port check should not wake the printer or count as a job.
+      bool aborted = detachPc(false);
+      syncSpoolStatsInTcpip();
+      return aborted ? ERR_ABRT : ERR_OK;
     }
-
+    uint32_t bytes = gPcJob->bytesRx;
+    uint32_t elapsed = now - gPcJob->startedMs;
+    uint32_t rate = elapsed ? static_cast<uint32_t>((static_cast<uint64_t>(bytes) * 1000u) /
+                                                    (static_cast<uint64_t>(elapsed) * 1024u)) : 0;
+    portENTER_CRITICAL(&gStatsMux);
+    gLastIngestKbps = rate;
+    portEXIT_CRITICAL(&gStatsMux);
     gPcWriteClosed = true;
     gPcHalfCloseMs = now;
     gSpooler.sealIngestJob(now);
+    // Large jobs release the Windows queue immediately. Keep short queries
+    // attached to their own job even if a previous job is still draining.
+    bool aborted = false;
+    if (bytes > kSmallQueryMaxBytes && !gPjlReply.pending()) aborted = detachPc(false);
     ensurePrinterConnecting();
-    bool aborted = pumpPrinterTx(tpcb);
-
-    // Instant Windows Spooler Release: for multi-KB jobs buffered in PSRAM (or queued behind another job),
-    // release PC immediately while draining to printer in background. Keep short PJL queries open for reply.
-    bool smallPjlQuery = (rxBytes > 0 && rxBytes <= kSmallQueryMaxBytes && gSpooler.jobCount() == 1);
-    if (gPcPcb == tpcb && (!smallPjlQuery || rxBytes == 0)) {
-      if (closePcbClean(&gPcPcb, false)) aborted = true;
-      gPcWriteClosed = false;
-      gPcWithheldRecv = 0;
-      gJobRxBackBytes = 0;
-    }
-    if (rxBytes == 0 && gSpooler.isFrontDrained() && !gPrnPcb) {
-      // Empty TCP probe connection (0 bytes): pop cleanly without failing.
-      gSpooler.popFrontJob();
-    }
+    if (pumpPrinterTx(tpcb)) aborted = true;
     syncSpoolStatsInTcpip();
     notifyCtrlTask();
     return aborted ? ERR_ABRT : ERR_OK;
   }
 
   uint16_t len = p->tot_len;
-  if (!gSpooler.writePbuf(p)) {
-    // Defensive fallback (should not trigger since 95% high-water keeps >=200 KB headroom for 5.76 KB TCP_WND).
-    return ERR_MEM;
+  if (!len) {
+    pbuf_free(p);
+    return ERR_OK;
   }
+  if (!gPcJob) {
+    gPcJob = gSpooler.beginJob(now, ++gJobIdCounter);
+    if (!gPcJob) {
+      pbuf_free(p);
+      detachPc(true);
+      syncSpoolStatsInTcpip();
+      return ERR_ABRT;
+    }
+    PetBus::postPrintStarted(gPcJob->id);
+    notifyCtrlTask();
+  }
+  if (!gSpooler.writePbuf(p)) return ERR_MEM;
   pbuf_free(p);
   gPcLastRxMs = now;
   gWindowRxBytes.fetch_add(len, std::memory_order_relaxed);
 
-  // Zero-stall TCP window backpressure: withhold tcp_recved() above 95% and reopen immediately <93.75%.
-  if (gSpooler.isAboveHighWater()) {
+  // Preserve hysteresis until the queue has crossed the low watermark.
+  if (gPcWithheldRecv || gSpooler.isAboveHighWater()) {
     gPcWithheldRecv += len;
+    reopenPcWindowIfReady();
   } else {
-    uint32_t release = gPcWithheldRecv + len;
-    gPcWithheldRecv = 0;
-    while (release > 0) {
-      uint16_t step = (release > 32768u) ? 32768u : static_cast<uint16_t>(release);
-      tcp_recved(tpcb, step);
-      release -= step;
-    }
+    tcp_recved(tpcb, len);
   }
-
   ensurePrinterConnecting();
   bool aborted = pumpPrinterTx(tpcb);
   syncSpoolStatsInTcpip();
   return aborted ? ERR_ABRT : ERR_OK;
 }
 
-inline err_t pcSentCb(void* /*arg*/, struct tcp_pcb* /*tpcb*/, u16_t /*acked*/) {
+inline err_t pcSentCb(void*, tcp_pcb* tpcb, u16_t) {
+  if (tpcb != gPcPcb) return ERR_OK;
+  pumpPjlReply();
+  if (gPrnRemoteClosed && !gPrnPcb && !gPjlReply.pending()) {
+    return finishFrontJobInTcpip(true, nullptr, tpcb) ? ERR_ABRT : ERR_OK;
+  }
   return ERR_OK;
 }
 
-inline void pcErrCb(void* /*arg*/, err_t /*err*/) {
-  gPcPcb = nullptr;
-  gPcWriteClosed = false;
-  gPcWithheldRecv = 0;
-  gJobRxBackBytes = 0;
-  if (gSpooler.ingestJob()) {
-    gSpooler.sealIngestJob(millis());
-  }
-  ensurePrinterConnecting();
-  pumpPrinterTx();
-  syncSpoolStatsInTcpip();
-  notifyCtrlTask();
+inline void pcErrCb(void*, err_t) {
+  gPcPcb = nullptr;  // Already freed by lwIP.
+  abortPcIngest(nullptr, "pc_reset");
 }
 
-inline err_t pcPollCb(void* /*arg*/, struct tcp_pcb* tpcb) {
+inline err_t pcPollCb(void*, tcp_pcb* tpcb) {
   if (tpcb != gPcPcb) return ERR_OK;
   uint32_t now = millis();
+  if (!gPcJob) {
+    if (now - gPcLastRxMs < 10000u) return ERR_OK;
+    bool aborted = detachPc(false);
+    syncSpoolStatsInTcpip();
+    return aborted ? ERR_ABRT : ERR_OK;
+  }
   reopenPcWindowIfReady();
   ensurePrinterConnecting();
   if (pumpPrinterTx(tpcb)) return ERR_ABRT;
   if (gPcPcb != tpcb) return ERR_OK;
-
-  if (gPcWriteClosed && (now - gPcHalfCloseMs >= kPjlLingerMs)) {
-    bool aborted = closePcbClean(&gPcPcb, false);
-    gPcWriteClosed = false;
-    gPcWithheldRecv = 0;
-    gJobRxBackBytes = 0;
+  if (pcSentCb(nullptr, tpcb, 0) == ERR_ABRT) return ERR_ABRT;
+  if (gPcPcb != tpcb) return ERR_OK;
+  now = millis();
+  if (gPcWriteClosed && pcOwnsFront() && gPrnHalfClosed && !gPjlReply.pending() &&
+      now - gPcHalfCloseMs >= kPjlLingerMs && now - gPrnFinAtMs >= kPjlLingerMs) {
+    bool aborted = detachPc(false);
     syncSpoolStatsInTcpip();
     return aborted ? ERR_ABRT : ERR_OK;
   }
-  if (!gPcWriteClosed && (now - gPcLastRxMs >= kPrinterWriteTimeoutMs)) {
-    gSpooler.sealIngestJob(now);
-    bool aborted = closePcbClean(&gPcPcb, false);
-    gPcWriteClosed = false;
-    gPcWithheldRecv = 0;
-    syncSpoolStatsInTcpip();
-    return aborted ? ERR_ABRT : ERR_OK;
+  if ((!gPcWriteClosed && !gPcWithheldRecv && now - gPcLastRxMs >= kPrinterWriteTimeoutMs) ||
+      (gPjlReply.pending() && now - gPrnLastActivityMs >= kPrinterWriteTimeoutMs)) {
+    return abortPcIngest(tpcb, "pc_timeout") ? ERR_ABRT : ERR_OK;
   }
   return ERR_OK;
 }
 
-inline err_t pcAcceptCb(void* /*arg*/, struct tcp_pcb* newpcb, err_t err) {
+inline err_t pcAcceptCb(void*, tcp_pcb* newpcb, err_t err) {
   if (err != ERR_OK || !newpcb) return ERR_VAL;
-
-  // If previous PC connection already sent FIN and is only lingering for PJL, close it cleanly for the new job.
-  if (gPcPcb && gPcWriteClosed) {
-    closePcbClean(&gPcPcb, false);
-    gPcWriteClosed = false;
-    gPcWithheldRecv = 0;
-    gJobRxBackBytes = 0;
-  }
-
-  if (gPcPcb != nullptr || !gSpooler.canAcceptJob()) {
+  if (gUsbCycling.load() || gPcPcb || !gSpooler.canAcceptJob()) {
     tcp_abort(newpcb);
     return ERR_ABRT;
   }
-
-  uint32_t now = millis();
   gPcPcb = newpcb;
-  gPcWriteClosed = false;
-  gPcWithheldRecv = 0;
-  gPcLastRxMs = now;
-  gPcHalfCloseMs = 0;
-  gJobRxBackBytes = 0;
-
-  tcp_nagle_disable(gPcPcb);
-  ip_set_option(gPcPcb, SOF_KEEPALIVE);
-  gPcPcb->keep_idle = 15000;
-  gPcPcb->keep_intvl = 5000;
-  gPcPcb->keep_cnt = 3;
-  tcp_arg(gPcPcb, nullptr);
-  tcp_recv(gPcPcb, pcRecvCb);
-  tcp_sent(gPcPcb, pcSentCb);
-  tcp_err(gPcPcb, pcErrCb);
-  tcp_poll(gPcPcb, pcPollCb, 2);
-
-  gSpooler.beginJob(now);
-  if (gSpooler.jobCount() == 1) {
-    gCurrentJobId = ++gJobIdCounter;
-  }
-  PetBus::postPrintStarted(gCurrentJobId);
+  gPcLastRxMs = millis();
+  tcp_nagle_disable(newpcb);
+  ip_set_option(newpcb, SOF_KEEPALIVE);
+  newpcb->keep_idle = 15000;
+  newpcb->keep_intvl = 5000;
+  newpcb->keep_cnt = 3;
+  tcp_recv(newpcb, pcRecvCb);
+  tcp_sent(newpcb, pcSentCb);
+  tcp_err(newpcb, pcErrCb);
+  tcp_poll(newpcb, pcPollCb, 2);
   syncSpoolStatsInTcpip();
-  ensurePrinterConnecting();
-  notifyCtrlTask();
   return ERR_OK;
 }
 
 // =========================================================================
 // Lightweight Raw lwIP TCP:631 IPP Transparent Pass-Through (tiT-only)
 // =========================================================================
-inline bool closeIppSession(bool abortBoth, struct tcp_pcb* callerPcb = nullptr) {
-  bool callerAborted = false;
-  struct tcp_pcb* pcWas = gIppPcPcb;
-  struct tcp_pcb* prnWas = gIppPrnPcb;
-  if (closePcbClean(&gIppPcPcb, abortBoth) && pcWas == callerPcb) callerAborted = true;
-  if (closePcbClean(&gIppPrnPcb, abortBoth) && prnWas == callerPcb) callerAborted = true;
-  gIppPrnConnected = false;
-  gIppPendingLen = 0;
-  return callerAborted;
+inline bool closeIppSession(bool abortBoth, tcp_pcb* caller = nullptr) {
+  tcp_pcb* pc = gIppPcPcb;
+  tcp_pcb* prn = gIppPrnPcb;
+  bool pcAborted = closePcbClean(&gIppPcPcb, abortBoth);
+  bool prnAborted = closePcbClean(&gIppPrnPcb, abortBoth);
+  gIppPrnConnected = gIppPcFin = gIppFinSent = gIppPrnFin = false;
+  gIppRequest.reset();
+  gIppReply.reset();
+  syncSpoolStatsInTcpip();
+  notifyCtrlTask();
+  return (pcAborted && pc == caller) || (prnAborted && prn == caller);
 }
 
-inline err_t ippPrnRecvCb(void* /*arg*/, struct tcp_pcb* tpcb, struct pbuf* p, err_t err) {
-  if (tpcb != gIppPrnPcb) { if (p) pbuf_free(p); return ERR_OK; }
-  if (err != ERR_OK || !p) {
-    return closeIppSession(false, tpcb) ? ERR_ABRT : ERR_OK;
+// Called on data, connect, ACK and poll. A PC half-close must not discard
+// either the buffered request or the subsequent printer response.
+inline err_t pumpIpp(tcp_pcb* caller) {
+  uint16_t up = gIppPrnConnected ? gIppRequest.pump(gIppPcPcb, gIppPrnPcb) : 0;
+  uint16_t down = gIppReply.pump(gIppPrnPcb, gIppPcPcb);
+  if (up || down) {
+    gIppActivityMs = millis();
+    gWindowRxBytes.fetch_add(up, std::memory_order_relaxed);
+    gWindowTxBytes.fetch_add(down, std::memory_order_relaxed);
   }
-  if (gIppPcPcb) {
-    uint8_t tmp[512];
-    uint16_t off = 0;
-    while (off < p->tot_len) {
-      uint16_t snd = tcp_sndbuf(gIppPcPcb);
-      if (!snd) break;
-      uint16_t ch = p->tot_len - off;
-      if (ch > sizeof(tmp)) ch = sizeof(tmp);
-      if (ch > snd) ch = snd;
-      pbuf_copy_partial(p, tmp, ch, off);
-      if (tcp_write(gIppPcPcb, tmp, ch, TCP_WRITE_FLAG_COPY) != ERR_OK) break;
-      off += ch;
+  if (gIppPrnFin && !gIppRequest.pending()) {
+    if (!gIppReply.pending()) return closeIppSession(false, caller) ? ERR_ABRT : ERR_OK;
+    // Release the printer PCB before TIME_WAIT. Only the local copy remains.
+    if (gIppPrnPcb) {
+      tcp_recved(gIppPrnPcb, gIppReply.pending());
+      gIppPrnConnected = false;
+      bool same = caller == gIppPrnPcb;
+      if (closePcbClean(&gIppPrnPcb, false) && same) return ERR_ABRT;
     }
-    if (off > 0) tcp_output(gIppPcPcb);
+  } else if (gIppPrnConnected && gIppPcFin && !gIppFinSent && !gIppRequest.pending()) {
+    if (tcp_shutdown(gIppPrnPcb, 0, 1) == ERR_OK) gIppFinSent = true;
   }
-  tcp_recved(tpcb, p->tot_len);
-  pbuf_free(p);
   return ERR_OK;
 }
 
-inline void ippErrCb(void* arg, err_t /*err*/) {
-  // Distinct arg identifies which PCB lwIP already freed so we cleanly close the surviving peer.
-  const uintptr_t which = reinterpret_cast<uintptr_t>(arg);
-  if (which == 1u) {
-    gIppPcPcb = nullptr;
-    closePcbClean(&gIppPrnPcb, true);
-  } else if (which == 2u) {
-    gIppPrnPcb = nullptr;
-    closePcbClean(&gIppPcPcb, true);
+inline err_t ippRecvCb(void*, tcp_pcb* pcb, pbuf* p, err_t err) {
+  bool fromPc = pcb == gIppPcPcb;
+  if (!fromPc && pcb != gIppPrnPcb) {
+    if (p) pbuf_free(p);
+    return ERR_OK;
+  }
+  if (err != ERR_OK || (fromPc && p && gIppPrnFin)) {
+    if (p) pbuf_free(p);
+    return closeIppSession(true, pcb) ? ERR_ABRT : ERR_OK;
+  }
+  gIppActivityMs = millis();
+  if (p) {
+    TcpRelay& relay = fromPc ? gIppRequest : gIppReply;
+    if (!relay.append(p)) return ERR_MEM;
+    pbuf_free(p);
+  } else if (fromPc) {
+    gIppPcFin = true;
   } else {
-    gIppPcPcb = nullptr;
-    gIppPrnPcb = nullptr;
+    gIppPrnFin = true;
   }
-  gIppPrnConnected = false;
-  gIppPendingLen = 0;
+  return pumpIpp(pcb);
 }
 
-inline err_t ippPrnConnectedCb(void* /*arg*/, struct tcp_pcb* tpcb, err_t err) {
-  if (tpcb != gIppPrnPcb) return ERR_OK;
-  if (err != ERR_OK) {
-    closeIppSession(true, tpcb);
-    return ERR_ABRT;
+inline void ippErrCb(void* arg, err_t) {
+  *static_cast<tcp_pcb**>(arg) = nullptr;  // lwIP has already freed this PCB.
+  closeIppSession(true);
+}
+
+inline err_t ippSentCb(void*, tcp_pcb* pcb, u16_t) {
+  gIppActivityMs = millis();
+  return pumpIpp(pcb);
+}
+
+inline err_t ippPollCb(void*, tcp_pcb* pcb) {
+  uint32_t limit = (!gIppPrnConnected && !gIppPrnFin) ? 8000u : kPrinterWriteTimeoutMs;
+  if (millis() - gIppActivityMs >= limit) {
+    return closeIppSession(true, pcb) ? ERR_ABRT : ERR_OK;
   }
+  return pumpIpp(pcb);
+}
+
+inline err_t ippPrnConnectedCb(void*, tcp_pcb* pcb, err_t err) {
+  if (pcb != gIppPrnPcb) return ERR_OK;
+  if (err != ERR_OK) return closeIppSession(true, pcb) ? ERR_ABRT : ERR_OK;
   gIppPrnConnected = true;
-  if (gIppPendingLen > 0) {
-    if (tcp_write(gIppPrnPcb, gIppPendingBuf, gIppPendingLen, TCP_WRITE_FLAG_COPY) == ERR_OK) {
-      tcp_output(gIppPrnPcb);
-    }
-    gIppPendingLen = 0;
-  }
-  return ERR_OK;
+  gIppActivityMs = millis();
+  return pumpIpp(pcb);
 }
 
-inline err_t ippPcRecvCb(void* /*arg*/, struct tcp_pcb* tpcb, struct pbuf* p, err_t err) {
-  if (tpcb != gIppPcPcb) { if (p) pbuf_free(p); return ERR_OK; }
-  if (err != ERR_OK || !p) {
-    return closeIppSession(false, tpcb) ? ERR_ABRT : ERR_OK;
-  }
-  if (gIppPrnConnected && gIppPrnPcb) {
-    uint8_t tmp[512];
-    uint16_t off = 0;
-    while (off < p->tot_len) {
-      uint16_t snd = tcp_sndbuf(gIppPrnPcb);
-      if (!snd) break;
-      uint16_t ch = p->tot_len - off;
-      if (ch > sizeof(tmp)) ch = sizeof(tmp);
-      if (ch > snd) ch = snd;
-      pbuf_copy_partial(p, tmp, ch, off);
-      if (tcp_write(gIppPrnPcb, tmp, ch, TCP_WRITE_FLAG_COPY) != ERR_OK) break;
-      off += ch;
-    }
-    if (off > 0) tcp_output(gIppPrnPcb);
-  } else if (gIppPendingLen + p->tot_len <= sizeof(gIppPendingBuf)) {
-    pbuf_copy_partial(p, gIppPendingBuf + gIppPendingLen, p->tot_len, 0);
-    gIppPendingLen += p->tot_len;
-  }
-  tcp_recved(tpcb, p->tot_len);
-  pbuf_free(p);
-  return ERR_OK;
+inline void setupIppPeer(tcp_pcb** slot) {
+  tcp_arg(*slot, slot);
+  tcp_recv(*slot, ippRecvCb);
+  tcp_sent(*slot, ippSentCb);
+  tcp_poll(*slot, ippPollCb, 2);
+  tcp_err(*slot, ippErrCb);
+  tcp_nagle_disable(*slot);
 }
 
-inline err_t ippAcceptCb(void* /*arg*/, struct tcp_pcb* newpcb, err_t err) {
+inline err_t ippAcceptCb(void*, tcp_pcb* newpcb, err_t err) {
   if (err != ERR_OK || !newpcb) return ERR_VAL;
-  bool found = false;
-  IPAddress ip(0, 0, 0, 0);
   portENTER_CRITICAL(&gStatsMux);
-  found = gPrinterFound;
-  ip = gPrinterIp;
+  bool found = gPrinterFound;
+  IPAddress ip = gPrinterIp;
   portEXIT_CRITICAL(&gStatsMux);
-  if (!found || ip[0] == 0 || gIppPcPcb != nullptr) {
+  if (gUsbCycling.load() || !found || !ip[0] || gIppPcPcb || gIppPrnPcb) {
     tcp_abort(newpcb);
     return ERR_ABRT;
   }
-  struct tcp_pcb* prn = tcp_new_ip_type(IPADDR_TYPE_V4);
-  if (!prn) { tcp_abort(newpcb); return ERR_ABRT; }
+  gIppPrnPcb = tcp_new_ip_type(IPADDR_TYPE_V4);
+  if (!gIppPrnPcb) { tcp_abort(newpcb); return ERR_ABRT; }
 
   gIppPcPcb = newpcb;
-  gIppPrnPcb = prn;
-  gIppPrnConnected = false;
-  gIppPendingLen = 0;
-  tcp_arg(gIppPcPcb, reinterpret_cast<void*>(1u));
-  tcp_recv(gIppPcPcb, ippPcRecvCb);
-  tcp_err(gIppPcPcb, ippErrCb);
-  tcp_arg(gIppPrnPcb, reinterpret_cast<void*>(2u));
-  tcp_recv(gIppPrnPcb, ippPrnRecvCb);
-  tcp_err(gIppPrnPcb, ippErrCb);
-
+  gIppActivityMs = millis();
+  setupIppPeer(&gIppPcPcb);
+  setupIppPeer(&gIppPrnPcb);
   ip_addr_t dst{};
   dst.type = IPADDR_TYPE_V4;
   ip4_addr_set_u32(ip_2_ip4(&dst), static_cast<uint32_t>(ip));
@@ -1110,6 +1137,8 @@ inline err_t ippAcceptCb(void* /*arg*/, struct tcp_pcb* newpcb, err_t err) {
     closeIppSession(true, newpcb);
     return ERR_ABRT;
   }
+  syncSpoolStatsInTcpip();
+  notifyCtrlTask();
   return ERR_OK;
 }
 
@@ -1149,13 +1178,11 @@ inline void kickBridgeInTcpip(void* /*arg*/) {
 }
 
 inline void cancelAllJobsInTcpip(void* /*arg*/) {
-  bool hadAny = (gPcPcb != nullptr || gPrnPcb != nullptr || gSpooler.hasActiveJob());
-  closePcbClean(&gPcPcb, true);
+  bool hadAny = gIppPcPcb || gPcPcb || gPrnPcb || gSpooler.hasActiveJob();
+  if (gIppPcPcb || gIppPrnPcb) closeIppSession(true);
+  detachPc(true);
   closePcbClean(&gPrnPcb, true);
   gSpooler.flushAll();
-  gPcWriteClosed = false;
-  gPcWithheldRecv = 0;
-  gJobRxBackBytes = 0;
   gPrnConnecting = false;
   gPrnConnected = false;
   gPrnHalfClosed = false;
@@ -1443,6 +1470,7 @@ inline void publishHudStatus(uint32_t nowMs) {
   online = gPrinterOnline;
   printing = gPrintingNow;
   draining = gDrainingNow;
+  hud.progressPct = gProgressPct;
   spoolCap = gSpoolCapSnapshot;
   spoolUsed = gSpoolUsedSnapshot;
   jobs = gJobsCount;
@@ -1452,7 +1480,7 @@ inline void publishHudStatus(uint32_t nowMs) {
   memcpy(errCopy, gLastError, sizeof(errCopy));
   portEXIT_CRITICAL(&gStatsMux);
 
-  hud.usbNcmUp = gUsbLinkReady.load(std::memory_order_acquire) && tud_ready();
+  hud.usbNcmUp = ncm_link_active() && tud_ready();
   hud.wifiUp = wifi;
   hud.wifiRssi = rssi;
   hud.printerOnline = found && online;
@@ -1460,7 +1488,6 @@ inline void publishHudStatus(uint32_t nowMs) {
   hud.spoolUsedBytes = spoolUsed;
   hud.spoolCapBytes = spoolCap;
   hud.spoolPct = spoolCap ? static_cast<uint8_t>((static_cast<uint64_t>(spoolUsed) * 100u) / spoolCap) : 0;
-  hud.progressPct = 255;
   hud.rateKBps = (rxK >= txK) ? rxK : txK;
   hud.jobsCompleted = jobs;
   hud.lastActivityMs = lastAct ? lastAct : nowMs;
@@ -1525,7 +1552,7 @@ inline bool setupUsbImpl() {
   esp_wifi_set_ps(WIFI_PS_NONE);
   WiFi.setAutoReconnect(true);
 
-  if (!gSpooler.init()) {
+  if (!gSpooler.init() || !gPjlReply.init() || !gIppRequest.init() || !gIppReply.init()) {
     Serial.println("[bridge] spooler init failed");
     return false;
   }
@@ -1566,7 +1593,7 @@ inline bool setupUsbImpl() {
 inline Snapshot getSnapshot() {
   Snapshot s{};
   portENTER_CRITICAL(&detail::gStatsMux);
-  s.usbUp = detail::gUsbLinkReady.load(std::memory_order_acquire) && tud_ready();
+  s.usbUp = ncm_link_active() && tud_ready();
   s.wifiReady = detail::gWifiReady;
   s.wifiRssi = detail::gWifiRssi;
   memcpy(s.wifiSsid, detail::gWifiSsid, sizeof(s.wifiSsid));
@@ -1577,6 +1604,9 @@ inline Snapshot getSnapshot() {
   s.printerOnline = detail::gPrinterOnline;
   s.printingNow = detail::gPrintingNow;
   s.drainingNow = detail::gDrainingNow;
+  s.rawConnected = detail::gRawConnected;
+  s.ippActive = detail::gIppActive;
+  s.progressPct = detail::gProgressPct;
   s.printerIp = detail::gPrinterIp;
   s.printerPort = detail::gPrinterPort;
   memcpy(s.printerMethod, detail::gPrinterMethod, sizeof(s.printerMethod));
@@ -1642,7 +1672,6 @@ inline void requestRescan() {
 }
 
 inline void requestCancel() {
-  detail::gCancelRequested.store(true, std::memory_order_release);
   tcpip_callback(detail::cancelAllJobsInTcpip, nullptr);
   detail::notifyCtrlTask();
 }
@@ -1668,6 +1697,16 @@ inline void clearManualPrinter(bool clearNvs) {
   detail::notifyCtrlTask();
 }
 
+inline bool requestUsbReconnect() {
+  portENTER_CRITICAL(&detail::gStatsMux);
+  bool busy = detail::gPrintingNow || detail::gRawConnected;
+  portEXIT_CRITICAL(&detail::gStatsMux);
+  if (busy || detail::gUsbCycling.load()) return false;
+  detail::gUsbReconnectRequested.store(true);
+  detail::notifyCtrlTask();
+  return true;
+}
+
 inline void requestReboot(bool bootloader) {
   detail::gPendingRebootMode.store(bootloader ? 2u : 1u, std::memory_order_release);
   detail::notifyCtrlTask();
@@ -1680,7 +1719,7 @@ inline bool isBusy() {
 }  // namespace PrintBridge
 
 extern "C" void tud_network_init_cb(void) {
-  PrintBridge::detail::gUsbLinkReady.store(true, std::memory_order_release);
+  PrintBridge::detail::notifyCtrlTask();
 }
 
 extern "C" void ncm_on_tx_slot_freed(void) {

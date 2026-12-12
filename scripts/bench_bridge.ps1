@@ -11,10 +11,12 @@ param(
     [int]$MaxConcurrentPetRenderMs = 15,
     [int]$MaxHeapDriftBytes = 2048,
     [switch]$SkipCancelTest,
+    [ValidateRange(0,1000)][int]$SoakJobs = 0,
     [string]$OutJson = ''
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'bridge_http.ps1')
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $logDir = Join-Path $repoRoot '.build'
@@ -334,9 +336,10 @@ public sealed class Esp32BridgeBench : IDisposable
                             for (int k = 0; k < rn; k++) reply.Add(drainBuf[k]);
                         }
                     }
-                    catch (IOException)
+                    catch (IOException ex)
                     {
-                        // Timeout waiting for peer FIN is captured via ReleaseMs.
+                        res.Error = "No clean peer FIN: " + ex.Message;
+                        return res;
                     }
 
                     res.ReleaseMs = sw.ElapsedMilliseconds;
@@ -371,42 +374,28 @@ function Invoke-BridgeJson {
         [object]$Body = $null,
         [int]$TimeoutSec = 5
     )
-    $uri = "http://$BridgeIp$Path"
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    $params = @{
-        Uri             = $uri
-        Method          = $Method
-        TimeoutSec      = $TimeoutSec
-        UseBasicParsing = $true
-        Headers         = @{ Accept = 'application/json' }
-    }
-    if ($null -ne $Body) {
-        $params.ContentType = 'application/json'
-        $params.Body = ($Body | ConvertTo-Json -Compress)
-    }
-    $resp = Invoke-WebRequest @params
+    $payload = Invoke-CheDockHttp $BridgeIp $Path $Method $Body $TimeoutSec
     $sw.Stop()
     return [PSCustomObject]@{
-        StatusCode = [int]$resp.StatusCode
-        ElapsedMs  = [math]::Round($sw.Elapsed.TotalMilliseconds, 2)
-        Data       = ($resp.Content | ConvertFrom-Json)
-        Raw        = $resp.Content
+        StatusCode = 200
+        ElapsedMs = [math]::Round($sw.Elapsed.TotalMilliseconds, 2)
+        Data = ($payload | ConvertFrom-Json)
+        Raw = $payload
     }
 }
 
 function Test-MethodNotAllowed {
     param([string]$Path)
-    $uri = "http://$BridgeIp$Path"
-    try {
-        $r = Invoke-WebRequest -Uri $uri -Method GET -TimeoutSec 3 -UseBasicParsing -ErrorAction Stop
-        return [PSCustomObject]@{ path = $Path; status = [int]$r.StatusCode; pass = ([int]$r.StatusCode -eq 405) }
-    } catch {
-        $code = 0
-        if ($_.Exception.Response) {
-            $code = [int]$_.Exception.Response.StatusCode
-        }
-        return [PSCustomObject]@{ path = $Path; status = $code; pass = ($code -eq 405) }
+    $code = 200
+    try { $null = Invoke-CheDockHttp $BridgeIp $Path }
+    catch {
+        $errorObj = $_.Exception
+        while ($errorObj.InnerException) { $errorObj = $errorObj.InnerException }
+        $code = [int]$errorObj.Response.StatusCode
+        if ($errorObj.Response) { $errorObj.Response.Dispose() }
     }
+    return [PSCustomObject]@{ path=$Path; status=$code; pass=($code -eq 405) }
 }
 
 function Get-Percentile {
@@ -495,11 +484,29 @@ try {
 
     $preCall = Invoke-BridgeJson -Path '/api/status'
     $pre = $preCall.Data
+    Assert-CheDockIdle $pre
+    $initialHeap = [long]$pre.free_heap_internal
+    # A background TLS handshake can hold ~50 KiB. Measure a settled baseline,
+    # retaining the first sample so that the transient allocation stays visible.
+    $guard = [Diagnostics.Stopwatch]::StartNew()
+    while ($pre.balance_state -eq 'polling' -and $guard.Elapsed.TotalSeconds -lt 12) {
+        Start-Sleep -Milliseconds 250
+        $preCall = Invoke-BridgeJson -Path '/api/status'
+        $pre = $preCall.Data
+        Assert-CheDockIdle $pre
+    }
+    if (!$nicIpObj -or $pre.usb_ip -ne $BridgeIp -or $HostBindIp -notmatch '^172\.31\.247\.(?:[2-9]|10)$' -or
+        $pre.printer_ip -eq $HostBindIp -or $SinkPort -lt 1024 -or $SinkPort -gt 65535) {
+        throw 'Verify the USB-only sink address and port first.'
+    }
     $report.preflight = [ordered]@{
         http_ms = $preCall.ElapsedMs
+        initial_heap_internal = $initialHeap
+        balance_state = $pre.balance_state
         usb_ip = $pre.usb_ip
         wifi_connected = $pre.wifi_connected
-        wifi_ssid = $pre.wifi_ssid
+        firmware = $pre.firmware
+        build_id = $pre.build_id
         printer_found = $pre.printer_found
         printer_ip = $pre.printer_ip
         printer_port = $pre.printer_port
@@ -529,6 +536,7 @@ try {
     $verbChecks = @(
         (Test-MethodNotAllowed -Path '/api/cancel'),
         (Test-MethodNotAllowed -Path '/api/printer'),
+        (Test-MethodNotAllowed -Path '/api/pet'),
         (Test-MethodNotAllowed -Path '/api/reboot')
     )
     $report.http_verb_safety = $verbChecks
@@ -546,6 +554,7 @@ try {
         persist = $false
     }
     $overrideApplied = $true
+    Assert-CheDockSink (Get-CheDockStatus $BridgeIp) $HostBindIp $SinkPort
     if (-not $overrideResp.Data.ok) {
         throw "POST /api/printer failed: $($overrideResp.Raw)"
     }
@@ -559,7 +568,7 @@ try {
     $smokeSend = $smokeSendTask.Result
     $smokeCts.Dispose()
 
-    $smokePass = ($smokeSink.Accepted -and $smokeSink.Completed -and $smokeSink.BytesReceived -eq $smokePayload.Length -and $smokeSink.Sha256 -eq $smokeSend.Sha256)
+    $smokePass = ($smokeSend.Completed -and $smokeSink.Accepted -and $smokeSink.Completed -and $smokeSink.BytesReceived -eq $smokePayload.Length -and $smokeSink.Sha256 -eq $smokeSend.Sha256)
     $report.smoke_test = [ordered]@{
         pass = $smokePass
         accepted = $smokeSink.Accepted
@@ -580,6 +589,7 @@ try {
 
     Write-Output "=== Test 1: Pure ${FastBytesMB}MB USB-NCM Ingest + Instant Spooler Release (Stalled Printer -> Background Drain) ==="
     $t1Pre = (Invoke-BridgeJson -Path '/api/status').Data
+    Assert-CheDockSink $t1Pre $HostBindIp $SinkPort
     $t1Bytes = $FastBytesMB * 1024 * 1024
     $t1Payload = [Esp32BridgeBench]::GeneratePayload($t1Bytes, 0x2001, $null)
     $t1Release = [System.Threading.ManualResetEventSlim]::new($false)
@@ -609,13 +619,21 @@ try {
     $t1RxDrops = [long]$t1Post.ncm_rx_drops - [long]$t1Pre.ncm_rx_drops
     $t1TxDrops = [long]$t1Post.ncm_tx_drops - [long]$t1Pre.ncm_tx_drops
     $t1ShaOk = ($t1Sink.Completed -and $t1Sink.BytesReceived -eq $t1Bytes -and $t1Sink.Sha256 -eq $t1Send.Sha256)
-    $t1Pass = ($t1Send.Completed -and $t1ShaOk -and $t1Send.IngestKBps -ge $MinIngestKBps -and $t1Send.ReleaseMs -le $MaxSpoolReleaseMs -and $t1RxDrops -eq 0 -and $t1TxDrops -eq 0)
+    # A local socket write can finish long before the ESP has received the
+    # payload. Keep both readings and require the board to meet the same gate.
+    $handoffRate = [math]::Round(($t1Bytes / 1024.0) * 1000.0 / [math]::Max(1L, $t1Send.ReleaseMs), 2)
+    $t1Pass = ($t1Send.Completed -and $t1ShaOk -and $t1Send.IngestKBps -ge $MinIngestKBps -and
+        $t1Post.last_ingest_kbps -ge $MinIngestKBps -and $t1Send.ReleaseMs -le $MaxSpoolReleaseMs -and
+        $t1RxDrops -eq 0 -and $t1TxDrops -eq 0)
     $report.test1_fast_ingest = [ordered]@{
         pass = $t1Pass
         bytes = $t1Bytes
         send_ms = $t1Send.SendMs
         pc_release_ms = $t1Send.ReleaseMs
         ingest_kbps = $t1Send.IngestKBps
+        handoff_kib_per_sec = $handoffRate
+        minimum_kib_per_sec = $MinIngestKBps
+        maximum_release_ms = $MaxSpoolReleaseMs
         esp_last_ingest_kbps = [double]$t1Post.last_ingest_kbps
         mid_spool_used = [long]$t1Mid.spool_used
         drain_ms = $t1Sink.DrainMs
@@ -629,12 +647,14 @@ try {
     }
     Write-Output ("Test 1: ingest={0} KB/s, pc_release={1} ms, mid_spool={2} B, drain={3} KB/s, sha={4}, drops=({5},{6})" -f `
         $t1Send.IngestKBps, $t1Send.ReleaseMs, $t1Mid.spool_used, $t1Sink.DrainKBps, $t1ShaOk, $t1RxDrops, $t1TxDrops)
+    Write-Output "Board received $($t1Post.last_ingest_kbps) KiB/s. Through FIN: $handoffRate KiB/s."
     if (-not $t1Pass) {
-        $failures.Add("Test 1 failed: ingest=$($t1Send.IngestKBps) KB/s (min $MinIngestKBps), release=$($t1Send.ReleaseMs) ms (max $MaxSpoolReleaseMs), sha=$t1ShaOk, drops=($t1RxDrops,$t1TxDrops)")
+        $failures.Add("Test 1 failed: host=$($t1Send.IngestKBps) board=$($t1Post.last_ingest_kbps) KiB/s (min $MinIngestKBps), release=$($t1Send.ReleaseMs) ms (max $MaxSpoolReleaseMs), sha=$t1ShaOk, drops=($t1RxDrops,$t1TxDrops)")
     }
 
     Write-Output "=== Test 2: ${BackpressureBytesMB}MB (>4MB Ring) Slow-Sink Backpressure + 5Hz HTTP & Concurrent Pet Torture ==="
     $t2Pre = (Invoke-BridgeJson -Path '/api/status').Data
+    Assert-CheDockSink $t2Pre $HostBindIp $SinkPort
     $t2Bytes = $BackpressureBytesMB * 1024 * 1024
     $t2Payload = [Esp32BridgeBench]::GeneratePayload($t2Bytes, 0x3001, $null)
     $t2Cts = [System.Threading.CancellationTokenSource]::new()
@@ -701,6 +721,7 @@ try {
         bytes_received = $t2Sink.BytesReceived
         sha256_match = $t2ShaOk
         spool_peak_observed = $peakSpool
+        high_water_observed = ($peakSpool -ge ($t2Post.spool_cap - 204800))
         spool_peak_reported = [long]$t2Post.spool_peak
         ncm_rx_drops_delta = $t2RxDrops
         ncm_tx_drops_delta = $t2TxDrops
@@ -724,6 +745,7 @@ try {
 
     Write-Output "=== Test 3: Back-to-Back Multi-Job Boundary + Bidirectional PJL Echo ==="
     $t3Pre = (Invoke-BridgeJson -Path '/api/status').Data
+    Assert-CheDockSink $t3Pre $HostBindIp $SinkPort
     $pjlQuery = [System.Text.Encoding]::ASCII.GetBytes("`e%-12345X@PJL INFO STATUS`r`n`e%-12345X")
     $pjlExpected = "@PJL INFO STATUS`r`nCODE=10001`r`nONLINE=TRUE`r`n`f"
     $pjlReplyBytes = [System.Text.Encoding]::ASCII.GetBytes($pjlExpected)
@@ -743,6 +765,7 @@ try {
 
     # Immediately dispatch Job B back-to-back with 0 ms delay to verify clean per-job EOF boundary.
     $sinkBTask = $bench.StartSinkSessionAsync($null, 0, 16384, 15000, $null, 0, $t3Cts.Token)
+    Assert-CheDockSink (Get-CheDockStatus $BridgeIp) $HostBindIp $SinkPort
     $sendBTask = [Esp32BridgeBench]::StartSendAsync($BridgeIp, 9100, $jobBPayload, 32768, 0, 2000, 6000)
     if (-not [System.Threading.Tasks.Task]::WaitAll(@($sinkBTask, $sendBTask), 15000)) {
         $t3Cts.Cancel()
@@ -758,7 +781,7 @@ try {
     $jobBShaOk = ($sinkB.Completed -and $sinkB.BytesReceived -eq $jobBPayload.Length -and $sinkB.Sha256 -eq $sendB.Sha256)
     $pjlEchoOk = ($sendA.ReplyText -eq $pjlExpected)
     $rxBytesDelta = [long]$t3Post.rx_bytes - [long]$t3Pre.rx_bytes
-    $t3Pass = ($jobAShaOk -and $jobBShaOk -and $pjlEchoOk -and $rxBytesDelta -ge $pjlReplyBytes.Length)
+    $t3Pass = ($sendA.Completed -and $sendB.Completed -and ($t3Post.jobs - $t3Pre.jobs) -eq 2 -and $jobAShaOk -and $jobBShaOk -and $pjlEchoOk -and $rxBytesDelta -ge $pjlReplyBytes.Length)
     $report.test3_multijob_pjl = [ordered]@{
         pass = $t3Pass
         job_a_bytes = $sinkA.BytesReceived
@@ -782,6 +805,7 @@ try {
         $cancelCts = [System.Threading.CancellationTokenSource]::new()
 
         $cancelSinkTask = $bench.StartSinkSessionAsync($cancelRelease, 0, 8192, 15000, $null, 0, $cancelCts.Token)
+        Assert-CheDockSink (Get-CheDockStatus $BridgeIp) $HostBindIp $SinkPort
         $cancelSendTask = [Esp32BridgeBench]::StartSendAsync($BridgeIp, 9100, $cancelPayload, 32768, 0, 2000, 6000)
         [void]$cancelSendTask.Wait(10000)
         $preCancel = (Invoke-BridgeJson -Path '/api/status').Data
@@ -799,6 +823,7 @@ try {
         $recPayload = [Esp32BridgeBench]::GeneratePayload(131072, 0x5002, $null)
         $recCts = [System.Threading.CancellationTokenSource]::new()
         $recSinkTask = $bench.StartSinkSessionAsync($null, 0, 16384, 10000, $null, 0, $recCts.Token)
+        Assert-CheDockSink (Get-CheDockStatus $BridgeIp) $HostBindIp $SinkPort
         $recSendTask = [Esp32BridgeBench]::StartSendAsync($BridgeIp, 9100, $recPayload, 16384, 0, 2000, 5000)
         [void][System.Threading.Tasks.Task]::WaitAll(@($recSinkTask, $recSendTask), 12000)
         $recSink = $recSinkTask.Result
@@ -806,7 +831,7 @@ try {
         $recCts.Dispose()
         [void](Wait-BridgeIdle -TimeoutMs 4000)
 
-        $recOk = ($recSink.Completed -and $recSink.BytesReceived -eq $recPayload.Length -and $recSink.Sha256 -eq $recSend.Sha256)
+        $recOk = ($recSend.Completed -and $recSink.Completed -and $recSink.BytesReceived -eq $recPayload.Length -and $recSink.Sha256 -eq $recSend.Sha256)
         $t4Pass = ($wasActive -and $cancelResp.StatusCode -eq 200 -and $idleRes.idle -and $recOk)
         $report.test4_cancel_recovery = [ordered]@{
             pass = $t4Pass
@@ -824,14 +849,82 @@ try {
         }
     }
 
+    if ($SoakJobs -gt 0) {
+        Write-Output "=== Endurance: $SoakJobs x 2 MiB, concurrent telemetry, per-job SHA-256 ==="
+        $start = (Invoke-BridgeJson -Path '/api/status').Data
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        $samples = 0
+        $bytes = 0L
+        $peakRender = 0
+        $peakSpool = 0L
+        $httpFailed = 0
+        $completed = 0
+        for ($i=0; $i -lt $SoakJobs; $i++) {
+            $idle = Wait-BridgeIdle -TimeoutMs 5000
+            if (!$idle.idle) { throw "Previous job still active before endurance job $i" }
+            Assert-CheDockSink $idle.status $HostBindIp $SinkPort
+            $cts = [Threading.CancellationTokenSource]::new()
+            try {
+                $data = [Esp32BridgeBench]::GeneratePayload(2097152, (0x7100 + $i), $null)
+                $sinkTask = $bench.StartSinkSessionAsync($null, 0, 16384, 30000, $null, 0, $cts.Token)
+                $sender = [Esp32BridgeBench]::StartSendAsync($BridgeIp, 9100, $data, 32768, 0, 2000, 15000)
+                $jobTimer = [Diagnostics.Stopwatch]::StartNew()
+                while (!$sinkTask.IsCompleted -or !$sender.IsCompleted) {
+                    if ($jobTimer.Elapsed.TotalSeconds -gt 35) { throw "Endurance job $i timed out" }
+                    try { $st = (Invoke-BridgeJson -Path '/api/status' -TimeoutSec 2).Data }
+                    catch { $httpFailed++; continue }
+                    Assert-CheDockSink $st $HostBindIp $SinkPort
+                    $samples++
+                    $peakRender = [math]::Max([int]$st.pet_max_render_ms, [int]$peakRender)
+                    $peakSpool = [math]::Max([long]$st.spool_used, [long]$peakSpool)
+                    Start-Sleep -Milliseconds 180
+                }
+                $sent = $sender.Result
+                $got = $sinkTask.Result
+                if (!$got.Completed -or !$sent.Completed -or $got.BytesReceived -ne $data.Length -or $sent.Sha256 -ne $got.Sha256) {
+                    throw "Endurance job $i failed. Received $($got.BytesReceived) bytes. $($got.Error) $($sent.Error)"
+                }
+                $bytes += $got.BytesReceived
+                $completed++
+                if (($completed % 4) -eq 0 -or $completed -eq $SoakJobs) {
+                    Write-Output "Endurance $completed/$SoakJobs, $($bytes / 1MB) MiB verified, $samples status replies, $httpFailed errors."
+                }
+            } finally { $cts.Cancel(); $cts.Dispose() }
+        }
+        $end = Wait-BridgeIdle -TimeoutMs 5000
+        $count = $end.status.jobs - $start.jobs
+        $pass = ($end.idle -and $count -eq $SoakJobs -and $httpFailed -eq 0 -and
+            $end.status.job_errors -eq $start.job_errors -and $end.status.ncm_recoveries -eq $start.ncm_recoveries -and
+            $end.status.ncm_rx_drops -eq $start.ncm_rx_drops -and $end.status.ncm_tx_drops -eq $start.ncm_tx_drops -and
+            $end.status.dma_windows -gt $start.dma_windows -and !$end.status.display_errors)
+        $report.endurance = [ordered]@{
+            pass=$pass; jobs=$count; verified_jobs=$completed; bytes_checked=$bytes; elapsed_ms=$watch.ElapsedMilliseconds
+            http_samples=$samples; http_errors=$httpFailed; max_render_ms=$peakRender; peak_spool=$peakSpool
+            recoveries=($end.status.ncm_recoveries - $start.ncm_recoveries)
+            tx_timeouts=($end.status.ncm_tx_timeouts - $start.ncm_tx_timeouts)
+        }
+        if (!$pass) { $failures.Add('Endurance: job boundary, HTTP or device telemetry failure') }
+    }
+
     Write-Output "=== Phase 5: Post-Flight Heap & Drop Audit ==="
     Start-Sleep -Seconds 3
     $post = (Invoke-BridgeJson -Path '/api/status').Data
+    $heapAtThreeSeconds = [long]$post.free_heap_internal
+    $settleSeconds = 3
+    # Preserve the fixed 3s sample, then check whether a TLS poll or pending
+    # socket release settled before treating it as retained memory.
+    while ($settleSeconds -lt 15 -and ([long]$pre.free_heap_internal - [long]$post.free_heap_internal) -gt $MaxHeapDriftBytes) {
+        Start-Sleep -Seconds 1
+        $settleSeconds++
+        $post = (Invoke-BridgeJson -Path '/api/status').Data
+    }
     $totalRxDrops = [long]$post.ncm_rx_drops - [long]$pre.ncm_rx_drops
     $totalTxDrops = [long]$post.ncm_tx_drops - [long]$pre.ncm_tx_drops
     $heapDrift = [long]$pre.free_heap_internal - [long]$post.free_heap_internal
     $report.postflight = [ordered]@{
         free_heap_internal_before = [long]$pre.free_heap_internal
+        free_heap_internal_at_3s = $heapAtThreeSeconds
+        settle_seconds = $settleSeconds
         free_heap_internal_after = [long]$post.free_heap_internal
         heap_drift_bytes = $heapDrift
         free_psram_after = [long]$post.free_psram
@@ -840,11 +933,21 @@ try {
         pet_decode_errors = [long]$post.pet_decode_errors
         pet_max_render_ms = [long]$post.pet_max_render_ms
         jobs_completed_delta = ([long]$post.jobs - [long]$pre.jobs)
+        job_errors_delta = ([long]$post.job_errors - [long]$pre.job_errors)
+        display_errors = [long]$post.display_errors
+        ncm_in_fail_delta = [long]$post.ncm_in_fail - [long]$pre.ncm_in_fail
+        ncm_out_fail_delta = [long]$post.ncm_out_fail - [long]$pre.ncm_out_fail
+        ncm_recoveries_delta = [long]$post.ncm_recoveries - [long]$pre.ncm_recoveries
     }
     Write-Output ("Post-flight: heap_before={0} B, heap_after={1} B (drift={2} B), total_drops=({3},{4}), pet_err={5}" -f `
         $pre.free_heap_internal, $post.free_heap_internal, $heapDrift, $totalRxDrops, $totalTxDrops, $post.pet_decode_errors)
     if ($totalRxDrops -ne 0 -or $totalTxDrops -ne 0) {
         $failures.Add("Non-zero NCM drops during benchmark: rx=$totalRxDrops, tx=$totalTxDrops")
+    }
+    if ($report.postflight.display_errors -or $report.postflight.job_errors_delta -or
+        $report.postflight.ncm_in_fail_delta -or $report.postflight.ncm_out_fail_delta -or
+        $report.postflight.ncm_recoveries_delta -or $post.uptime_s -lt $pre.uptime_s) {
+        $failures.Add("A job, SPI or NCM transfer failed or the device restarted")
     }
     if ([long]$post.pet_decode_errors -ne 0) {
         $failures.Add("Pet decode errors during benchmark: $($post.pet_decode_errors)")
@@ -859,20 +962,12 @@ try {
     }
 } finally {
     if ($overrideApplied) {
-        Write-Output "=== Cleanup: Restoring Live Printer via POST /api/rescan ==="
         try {
-            [void](Invoke-BridgeJson -Path '/api/rescan' -Method 'POST' -TimeoutSec 5)
-            $restoreSw = [System.Diagnostics.Stopwatch]::StartNew()
-            while ($restoreSw.ElapsedMilliseconds -lt 8000) {
-                $st = (Invoke-BridgeJson -Path '/api/status' -TimeoutSec 3).Data
-                if ($st.printer_found -and $st.printer_ip -ne $HostBindIp) {
-                    Write-Output ("Restored printer: {0}:{1} ({2}) in {3} ms" -f $st.printer_ip, $st.printer_port, $st.printer_method, $restoreSw.ElapsedMilliseconds)
-                    break
-                }
-                Start-Sleep -Milliseconds 400
-            }
+            $report.restore_ms = Restore-CheDockTarget $BridgeIp $HostBindIp $SinkPort $pre
+            Write-Output "Original printer restored in $($report.restore_ms) ms."
         } catch {
-            Write-Warning "Failed to restore printer via /api/rescan: $($_.Exception.Message)"
+            $report.result = 'FAIL'
+            $failures.Add("Could not confirm restoration of live printer: $($_.Exception.Message)")
         }
     }
     if ($null -ne $bench) {

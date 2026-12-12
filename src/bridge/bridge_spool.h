@@ -18,6 +18,7 @@ class PrintSpooler {
 
   struct JobEntry {
     uint64_t endSeq;     // Exclusive byte sequence number where this job ends (valid when sealed).
+    uint32_t id;         // Stable even if another PC job arrives while this one drains.
     uint32_t bytesRx;    // Total bytes ingested from PC for this job.
     uint32_t bytesTx;    // Total bytes forwarded to printer for this job.
     uint32_t startedMs;  // PC accept timestamp.
@@ -76,9 +77,10 @@ class PrintSpooler {
   bool hasActiveJob() const { return jobCount_ > 0; }
 
   // Begin tracking a new incoming job at the back of the job queue.
-  JobEntry* beginJob(uint32_t nowMs) {
-    if (jobCount_ >= kMaxJobs) return nullptr;
+  JobEntry* beginJob(uint32_t nowMs, uint32_t id) {
+    if (!canAcceptJob() || ingestJob()) return nullptr;
     JobEntry& j = jobs_[jobTail_];
+    j.id = id;
     j.endSeq = writeSeq_;
     j.bytesRx = 0;
     j.bytesTx = 0;
@@ -110,6 +112,15 @@ class PrintSpooler {
     j->sealed = true;
   }
 
+  // An aborted PC connection is not EOF. It owns the unsealed tail only.
+  void abortIngestJob() {
+    JobEntry* j = ingestJob();
+    if (!j) return;
+    writeSeq_ -= j->bytesRx - j->bytesTx;
+    jobTail_ = static_cast<uint8_t>((jobTail_ + kMaxJobs - 1u) % kMaxJobs);
+    jobCount_--;
+  }
+
   void popFrontJob() {
     if (jobCount_ == 0) return;
     jobHead_ = static_cast<uint8_t>((jobHead_ + 1u) % kMaxJobs);
@@ -130,7 +141,8 @@ class PrintSpooler {
 
   // Copy an entire lwIP pbuf chain directly into the PSRAM ring buffer.
   bool writePbuf(const struct pbuf* p) {
-    if (!buf_ || !p) return false;
+    JobEntry* j = ingestJob();
+    if (!buf_ || !p || !j) return false;
     uint32_t len = p->tot_len;
     if (len == 0) return true;
     if (len > freeSpace()) return false;
@@ -139,11 +151,8 @@ class PrintSpooler {
       if (q->len == 0) continue;
       writeBytes(static_cast<const uint8_t*>(q->payload), q->len);
     }
-    JobEntry* j = ingestJob();
-    if (j) {
-      j->bytesRx += len;
-      j->endSeq = writeSeq_;
-    }
+    j->bytesRx += len;
+    j->endSeq = writeSeq_;
     uint32_t u = used();
     if (u > peakUsed_) peakUsed_ = u;
     return true;

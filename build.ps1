@@ -4,6 +4,7 @@ param(
     [switch]$RebuildAssets,
     [string]$Port = 'COM6',
     [string]$Cli = '',
+    [string]$EspTool = '',
     [string]$Python = 'python'
 )
 $ErrorActionPreference = 'Stop'
@@ -69,8 +70,8 @@ if ($LASTEXITCODE -ne 0) { throw "Compile failed: $LASTEXITCODE" }
 
 if ($Upload) {
     if ($FirmwareOnly) {
-        Write-Host "Uploading firmware/bootloader/partitions only to $Port (keeping existing pet_assets at 0x190000)..."
-        & $Cli @cliArgs upload --port $Port --fqbn $fqbn --input-dir $buildPath $sketchDir
+        & (Join-Path $PSScriptRoot 'scripts\update_app.ps1') -Port $Port -EspTool $EspTool
+        return
     } else {
         # Upload firmware, partition table, and 15 MB animations in one esptool transaction/reset.
         & $Cli @cliArgs upload --port $Port --fqbn $fqbn --input-dir $buildPath --upload-property "upload.extra_flags=0x190000 `"$assetPath`"" $sketchDir
