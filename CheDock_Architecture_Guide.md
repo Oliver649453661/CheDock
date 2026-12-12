@@ -28,21 +28,25 @@
 | `src/bridge/ncm_device_win11.c` | 链接期覆写 TinyUSB `ncm_device.c` 的 Windows 驱动：保留 `Divisor=4/Alignment=4`、4B 对齐 NTB16、`SPEED` 先于 `CONN`；双缓冲 `2×3200 B` RX 乒乓重武装 + DWC2 NAK 无损背压；双缓冲 `2×3200 B` TX 多数据报聚合（≤6 dg/NTB）+ 事件回调 + `+4 B` 短包填充。 |
 | `src/bridge/bridge_relay.h` / `ncm_recovery.h` | 双向 TCP 流量控制与 USB 停滞判断，详见第 5 节。 |
 | `src/bridge/bridge_spool.h` | 4 MB（`1<<22`，无 PSRAM 自动回退 32 KB）PSRAM 无锁 SPSC 假脱机环 + 8 任务边界队列（`endSeq`），所有头尾索引与状态常驻内部 DRAM，支持边收边发与 200 KB 高/低水位窗口流控。 |
-| `src/bridge/bridge_net.h` | USB-NCM `esp_netif` + DHCP（无默认网关，隔离校园网/Tailscale）、24 槽 PSRAM 零 `malloc` RX Slab 池、Raw lwIP TCP:9100/631 代理（外部调用经 `tcpip_callback()` 串行进 `tiT`）、`tcp_recved()` 扣留无停顿背压、NVS 秒连缓存（仅变更且非打印期写入）、6 路 `tcp_abort()` 零 `TIME_WAIT` 扫描与静默 TCP:80 探活。 |
+| `src/bridge/ncm_device_win11.h` / `ncm_netif.cpp` | C 和 C++ 共用 NCM 接口和诊断结构。适配层负责 USB 复合设备、24 槽 RX 内存池、DHCP、网卡收发与 TinyUSB 回调。 |
+| `src/bridge/bridge_state.h` | 跨任务状态、快照类型、受锁保护的遥测字段和 lwIP 线程独占的连接状态。 |
+| `src/bridge/bridge_raw.h` / `bridge_ipp.h` | 分别处理 RAW 9100 的任务边界、流量控制与 PJL 回包，以及 IPP 631 双向流和半关闭。 |
+| `src/bridge/printer_discovery.h` | 打印机发现、缓存、探活与按需重试。 |
+| `src/bridge/bridge_net.h` | 绑定 USB 各端口、协调取消任务、发布 HUD 与状态快照，供 Web 和串口调用。 |
 | `src/bridge/bridge_web.h` | 3 槽 Raw lwIP HTTP:80 服务：内容协商离线暗色 HTML 仪表盘 + JSON 全量遥测；写接口（`/api/cancel`、`/api/printer`、`/api/pet`、`/api/reboot`）强制 `POST`（`GET` 返回 `405`），支持 `persist:false` 临时目标用于免纸 SHA-256 压测。 |
 | `src/bridge/usb_print_bridge.h` | 对外统一门面（`setupUsb`/`begin`/`usbSerial`/`usbSerialConnected`/`requestRescan`/`requestCancel`/`getSnapshot`/`isBusy`）与 5 Hz HUD 遥测发布。 |
-| `scripts/` | `build_pet_assets.py`（Lanczos-3 + 边缘锐化 + K-means 120 色调色板 + LZMA1 打包）、`verify_device.ps1`（30 动作 3600 帧实机校验）、`bench_bridge.ps1`（免纸 SHA-256 吞吐/背压/并发压测）、`setup_windows_printer_port.ps1`（Windows TCP/IP 9100 端口助手）、`package_project.py`（零凭据离线归档）。 |
+| `scripts/` | `build_pet_assets.py`（Lanczos-3 + 边缘锐化 + K-means 120 色调色板 + LZMA1 打包）、`verify_device.ps1`（30 动作 3600 帧实机校验）、`bench_bridge.ps1` 与 `BridgeBench.cs`（免纸 SHA-256 吞吐、背压和并发压测）、`setup_windows_printer_port.ps1`（Windows TCP/IP 9100 端口助手）、`package_project.py`（零凭据离线归档）。 |
 
 ## 3. 硬件引脚、Flash 分区与内存/MMU 预算
 
 - **零冲突引脚规划**：ST7735S `CS=10, MOSI=11, SCLK=12`（SPI2 原生 IOMUX，占 1/5 对 AHB GDMA 通道）、`DC=9, RES=8, BLK=3V3`；`BOOT=GPIO0`；USB-OTG `GPIO19/20`；UART0 `GPIO43/44`；Octal PSRAM + QIO Flash MSPI `GPIO26–37`。
 - **16 MB Flash 分区（`partitions.csv`）**：
-  - `app0`：`0x10000`, `0x180000`（1.50 MiB，实测完整固件 `1,239,190 B`，占 78.8%。占位构建 `1,068,914 B`，占 68.0%）
+  - `app0`：`0x10000`, `0x180000`（1.50 MiB，整理后本地编译 `1,239,146 B`，占 78.8%。占位构建 `1,068,870 B`，占 68.0%）
   - `pet_assets`：`0x190000`, `0xE60000`（14.375 MiB，实装 `PETLZMA9` 30 动作 3600 帧 `15,021,789 B`，余 `51,491 B`）
   - `coredump`：`0xFF0000`, `0x10000`（64 KB）
 - **MMU 页表（512 × 64 KB = 32 MB）**：8 MB PSRAM（128 页）+ 1.5 MB App（24 页）+ 15.02 MB `pet_assets` mmap（230 页）= **`382 / 512` 页**（余 130 页 / 8.1 MB）。
 - **8 MB Octal PSRAM**：4 MB 打印假脱机环（`4,096 KB`）+ 24 槽 NCM RX Slab（`36 KB`）+ 过渡双帧缓冲（`74 KB`）= **`4.2 MB` 占用**，余 **~3.8 MB** 供 Wi-Fi/lwIP 动态缓冲。
-- **内部 DMA SRAM**：静态占用 `154,916 B`（47%）。标准压测前后内部空闲堆均为 `81,072 B`。单次前后读数相同不能排除长期泄漏。
+- **内部 DMA SRAM**：静态占用 `154,884 B`（47%）。标准压测前后内部空闲堆均为 `81,072 B`。单次前后读数相同不能排除长期泄漏。
 
 ## 4. 关键硅级与 OS 底层不变量（切勿回退）
 

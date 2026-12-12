@@ -22,7 +22,6 @@ class PrintSpooler {
     uint32_t bytesRx;    // Total bytes ingested from PC for this job.
     uint32_t bytesTx;    // Total bytes forwarded to printer for this job.
     uint32_t startedMs;  // PC accept timestamp.
-    uint32_t pcDoneMs;   // Timestamp when PC finished sending (0 while still ingesting).
     bool sealed;         // True once PC sent FIN / closed write side.
     bool sentAny;        // True once >=1 byte has been queued to the printer TCP socket.
   };
@@ -68,7 +67,6 @@ class PrintSpooler {
   uint32_t used() const { return static_cast<uint32_t>(writeSeq_ - readSeq_); }
   uint32_t freeSpace() const { return cap_ - used(); }
   uint32_t peakUsed() const { return peakUsed_; }
-  uint8_t fillPercent() const { return cap_ ? static_cast<uint8_t>((static_cast<uint64_t>(used()) * 100u) / cap_) : 0; }
   bool isAboveHighWater() const { return used() >= highWater_; }
   bool isBelowLowWater() const { return used() <= lowWater_; }
 
@@ -85,7 +83,6 @@ class PrintSpooler {
     j.bytesRx = 0;
     j.bytesTx = 0;
     j.startedMs = nowMs;
-    j.pcDoneMs = 0;
     j.sealed = false;
     j.sentAny = false;
     jobTail_ = static_cast<uint8_t>((jobTail_ + 1u) % kMaxJobs);
@@ -104,11 +101,10 @@ class PrintSpooler {
     return jobs_[idx].sealed ? nullptr : &jobs_[idx];
   }
 
-  void sealIngestJob(uint32_t nowMs) {
+  void sealIngestJob() {
     JobEntry* j = ingestJob();
     if (!j) return;
     j->endSeq = writeSeq_;
-    j->pcDoneMs = nowMs;
     j->sealed = true;
   }
 

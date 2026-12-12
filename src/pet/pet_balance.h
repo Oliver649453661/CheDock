@@ -58,7 +58,6 @@ namespace detail {
 extern const uint8_t kCaStart[] asm("_binary_x509_crt_bundle_start");
 extern const uint8_t kCaEnd[] asm("_binary_x509_crt_bundle_end");
 inline std::atomic<const char*> gPollState{"off"};
-inline bool gEnabled = false;
 inline uint8_t gConsecFails = 0;
 
 inline bool fetchOnce(float* outBalance, int* outHttpCode) {
@@ -213,11 +212,8 @@ inline void workerTask(void*) {
 
 inline const char* pollState() { return detail::gPollState.load(); }
 
-inline bool isEnabled() { return detail::gEnabled; }
-
 inline bool begin() {
-  detail::gEnabled = hasValidKey();
-  if (!detail::gEnabled) return false;
+  if (!hasValidKey()) return false;
   detail::gPollState.store("waiting");
   TaskHandle_t handle = nullptr;
   BaseType_t ok = xTaskCreatePinnedToCore(
@@ -226,7 +222,6 @@ inline bool begin() {
     PetBus::registerBalanceTask(handle);
     return true;
   }
-  detail::gEnabled = false;
   detail::gPollState.store("task_failed");
   return false;
 }

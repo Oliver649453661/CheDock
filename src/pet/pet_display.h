@@ -150,24 +150,6 @@ public:
     return true;
   }
 
-  // Synchronous full-screen clear (used only on boot/error).
-  void fillScreenSync(uint16_t colorBE) {
-    if (!ready_) return;
-    waitDone();
-    constexpr size_t kChunkLines = 16u;
-    constexpr size_t kChunkPixels = kWidth * kChunkLines;
-    uint16_t* buf = static_cast<uint16_t*>(
-        heap_caps_aligned_alloc(32, kChunkPixels * sizeof(uint16_t),
-                                MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL));
-    if (!buf) return;
-    for (size_t i = 0; i < kChunkPixels; i++) buf[i] = colorBE;
-    for (uint16_t y = 0; y < kHeight; y += kChunkLines) {
-      pushWindowAsync(0, y, kWidth, kChunkLines, buf, kChunkPixels * sizeof(uint16_t));
-      waitDone();
-    }
-    heap_caps_free(buf);
-  }
-
   bool isReady() const { return ready_; }
   uint32_t fault() const { return fault_; }
   uint32_t completedWindows() const { return completedWindows_; }

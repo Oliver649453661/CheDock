@@ -13,7 +13,7 @@ Animation author/project: PC2005-cloud/dsh-pet.
 These converted animations are for the owner's personal, noncommercial ESP32 pet.
 Keep attribution and the same artwork license when sharing converted assets.
 
-Historical PNG/GIF assets and generated RGB565 data under legacy/rgb565 originate
+Historical PNG/GIF assets and RGB565 data in earlier Git revisions originate
 from luweiyabo/dsh-whale-pet:
 https://github.com/luweiyabo/dsh-whale-pet
 They use the same community character; keep the CC BY-NC-SA 4.0 attribution and

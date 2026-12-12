@@ -23,22 +23,21 @@ BASE_FILES = (
     "src/core/event_bus.h", "src/core/lzma_stream.h",
     "src/pet/pet_assets.h", "src/pet/pet_display.h", "src/pet/pet_hud.h",
     "src/pet/pet_render.h", "src/pet/pet_balance.h", "src/pet/pet_engine.h",
-    "src/bridge/ncm_device_win11.c", "src/bridge/bridge_spool.h", "src/bridge/bridge_net.h",
-    "src/bridge/bridge_relay.h", "src/bridge/ncm_recovery.h",
-    "src/bridge/bridge_web.h", "src/bridge/usb_print_bridge.h",
-    "build.ps1",
+    "src/bridge/ncm_device_win11.c", "src/bridge/ncm_device_win11.h",
+    "src/bridge/ncm_netif.cpp", "src/bridge/ncm_recovery.h",
+    "src/bridge/bridge_state.h", "src/bridge/bridge_net.h", "src/bridge/usb_print_bridge.h",
+    "src/bridge/bridge_raw.h", "src/bridge/bridge_spool.h", "src/bridge/bridge_ipp.h",
+    "src/bridge/bridge_relay.h", "src/bridge/bridge_web.h", "src/bridge/printer_discovery.h",
+    "CheDock.ino", "build.ps1",
     "scripts/build_pet_assets.py", "scripts/package_project.py", "scripts/verify_device.ps1",
-    "scripts/bench_bridge.ps1", "scripts/setup_windows_printer_port.ps1",
+    "scripts/bench_bridge.ps1", "scripts/BridgeBench.cs", "scripts/setup_windows_printer_port.ps1",
     "scripts/update_app.ps1", "scripts/bridge_http.ps1", "scripts/verify_bridge_streams.ps1",
     "scripts/verify_windows_queue.ps1", "tests/ncm_recovery.cpp",
-    "generated/pet-assets.bin", "generated/asset-report.json", "generated/action-contact-sheet.png",
+    "generated/pet-assets.bin", "generated/asset-report.json",
     "docs/images/action-contact-sheet.png",
     "docs/validation/device-validation-v9_0.json", "docs/validation/bridge-benchmark-v9_0.json",
     "docs/validation/bridge-streams.json", "docs/validation/usb-recovery.json", "docs/validation/usb-throughput.json",
-    "legacy/rgb565/README.md", "legacy/rgb565/convert.ps1", "legacy/rgb565/convert_frames.ps1",
-    "legacy/rgb565/whale_frames.h", "legacy/rgb565/whale_girl.h",
 )
-LEGACY_ASSETS = ("whale-girl.png", "idle.gif", "happy.gif", "sleepy.gif", "think.gif", "alert.gif")
 
 
 def sha256(data):
@@ -83,13 +82,22 @@ def validate_assets(files, catalog):
             delay, expected_crc = frames[first_f + k]
             if int(delay) <= 0 or (zlib.crc32(raw[k * fbytes:(k + 1) * fbytes]) & 0xFFFFFFFF) != int(expected_crc, 16):
                 raise ValueError("Frame reconstruction/CRC failed")
+    if [entry["id"] for entry in catalog["actions"]] != [row[0] for row in actions]:
+        raise ValueError("Action catalog and firmware index disagree")
+    source_count = 0
     for action in catalog["actions"]:
-        data = files[f"assets/pc2005/{action['id']}.webm"]
+        data = files.get(f"assets/pc2005/{action['id']}.webm")
+        if data is None:
+            continue
+        source_count += 1
         digest = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
         if digest != action["webm"]["sha"]:
             raise ValueError("Source asset hash mismatch: " + action["id"])
+    if source_count not in (0, action_count):
+        raise ValueError("Partial WebM cache. Rebuild the source set or package from a clean checkout.")
     proof = json.loads(files["docs/validation/device-validation-v9_0.json"].decode("utf-8-sig"))
-    if proof["result"] != "PASS" or proof["asset_pack_sha256"] != report["pack_sha256"]:
+    if (proof["result"] != "PASS" or proof["asset_pack_sha256"] != report["pack_sha256"]
+            or proof["actions"] != action_count or proof["rendered_frames"] != frame_count):
         raise ValueError("Device-validation record belongs to a different asset pack")
     bench = json.loads(files["docs/validation/bridge-benchmark-v9_0.json"].decode("utf-8-sig"))
     if bench["result"] != "PASS" or bench.get("failures"):
@@ -97,7 +105,7 @@ def validate_assets(files, catalog):
     streams = json.loads(files["docs/validation/bridge-streams.json"])
     recovery = json.loads(files["docs/validation/usb-recovery.json"])
     throughput = json.loads(files["docs/validation/usb-throughput.json"])
-    if streams["result"] != "PASS" or not streams["restored"] or any(x != "PASS" for x in streams["cases"].values()):
+    if streams["result"] != "PASS" or not streams["restored"] or set(streams["cases"].values()) != {"PASS"}:
         raise ValueError("USB stream test or printer restoration failed")
     if not streams.get("build_id") or len({streams["build_id"], proof.get("build_id"),
                                           bench["preflight"]["build_id"], recovery["build_id"],
@@ -105,9 +113,9 @@ def validate_assets(files, catalog):
         raise ValueError("USB validation records belong to different builds")
     if proof["dma_windows_completed"] < proof["dma_windows_minimum"] or proof["dma_splits_completed"] < proof["dma_splits_minimum"]:
         raise ValueError("Incomplete display DMA validation")
-    return dict(actions=action_count, frames=frame_count, original_webm_files=len(catalog["actions"]),
+    return dict(actions=action_count, frames=frame_count, original_webm_files=source_count,
                 pack_sha256=report["pack_sha256"], codec="PETLZMA9", palette_colors=palette_max,
-                frame_checksums="PASS", source_checksums="PASS", device_record="PASS",
+                frame_checksums="PASS", source_checksums="PASS" if source_count else "NOT_INCLUDED", device_record="PASS",
                 bridge_record=bench["result"], stream_record=streams["result"],
                 separate_stress_result=recovery["stress"]["overall_result"],
                 recovery_record="docs/validation/usb-recovery.json")
@@ -151,7 +159,7 @@ def scan_credentials(files, reference):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=ROOT.parent / f"{PROJECT}-{VERSION}.zip")
+    parser.add_argument("--output", type=Path, default=ROOT / "dist" / f"{PROJECT}-{VERSION}.zip")
     parser.add_argument("--export-dir", type=Path, help="Also create a clean local project folder; destination must not exist")
     parser.add_argument("--secrets-reference", type=Path, default=ROOT / "secrets.h", help="Optional local file for in-memory leak checks; never copied")
     args = parser.parse_args()
@@ -163,18 +171,16 @@ def main():
         raise ValueError("Export destination already exists; choose a new folder")
 
     catalog = json.loads((ROOT / "actions.json").read_text(encoding="utf-8"))
-    paths = list(BASE_FILES) + ["legacy/rgb565/assets/" + name for name in LEGACY_ASSETS]
+    paths = list(BASE_FILES)
     for action in catalog["actions"]:
         if not re.fullmatch(r"[a-z0-9_]+", action["id"]):
             raise ValueError("Unsafe action ID")
-        paths.append(f"assets/pc2005/{action['id']}.webm")
-    sketches = list(ROOT.glob("*.ino"))
-    if len(sketches) != 1:
-        raise ValueError("Expected exactly one main Arduino sketch")
+        # A Git checkout includes the complete animation pack; raw source clips
+        # are optional and are never fetched while packaging.
+        clip = f"assets/pc2005/{action['id']}.webm"
+        if (ROOT / clip).is_file():
+            paths.append(clip)
     files = {name: (ROOT / name).read_bytes() for name in paths}
-    files[f"{PROJECT}.ino"] = sketches[0].read_bytes()
-    readme = files["README.md"].decode("utf-8").replace(sketches[0].name, f"{PROJECT}.ino")
-    files["README.md"] = readme.encode("utf-8")
     assets = validate_assets(files, catalog)
     security = scan_credentials(files, args.secrets_reference)
     manifest = dict(project=PROJECT, version=VERSION, scope="local source and offline assets; no GitHub operations",

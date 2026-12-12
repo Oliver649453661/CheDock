@@ -13,6 +13,7 @@
 #include "device/usbd_pvt.h"
 #include "class/net/net_device.h"
 #include "class/net/ncm.h"
+#include "ncm_device_win11.h"
 
 #define NCM_RX_NTB_COUNT   2u
 #define NCM_RX_NTB_SIZE    ((uint16_t)CFG_TUD_NCM_OUT_NTB_MAX_SIZE)
@@ -86,27 +87,6 @@ typedef struct {
   volatile uint32_t rx_pause_count;
 } ncm_state_t;
 
-typedef struct {
-  uint32_t set_itf;
-  uint32_t ctrl_reqs;
-  uint32_t out_cb;
-  uint32_t out_ok;
-  uint32_t out_fail;
-  uint32_t in_cb;
-  uint32_t in_tx;
-  uint32_t in_fail;
-  uint32_t max_in_sz;
-  uint16_t tx_last_len;
-  int8_t tx_inf;
-  int8_t tx_q;
-  uint8_t tx_s0;
-  uint8_t tx_s1;
-  uint8_t tx_kick;
-  uint8_t ep_in_busy;
-  uint8_t data_active;
-  uint8_t rx_armed;
-} ncm_diag_t;
-
 static portMUX_TYPE s_tx_mux = portMUX_INITIALIZER_UNLOCKED;
 static ncm_state_t s_ncm;
 static ncm_diag_t s_diag;
@@ -121,12 +101,6 @@ CFG_TUD_MEM_SECTION CFG_TUD_MEM_ALIGN static union {
 } s_ctrl_buf;
 
 __attribute__((weak)) void ncm_on_tx_slot_freed(void) {}
-
-bool ncm_link_active(void);
-void ncm_request_rx_resume(void);
-uint32_t ncm_get_rx_pause_count(void);
-void ncm_get_diag(ncm_diag_t *out);
-bool ncm_try_xmit(void *ref, uint16_t arg);
 
 static void send_notification(uint8_t stage) {
   if (!s_ncm.ep_notif || !__atomic_load_n(&s_ncm.data_active, __ATOMIC_ACQUIRE)) return;

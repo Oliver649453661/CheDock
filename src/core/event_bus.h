@@ -34,13 +34,8 @@ struct BridgeHudStatus {
   uint8_t spoolPct = 0;       // 0..100 PSRAM spool occupancy
   uint8_t progressPct = 255;  // 0..100 or 255 = indeterminate streaming
   uint16_t rateKBps = 0;      // Current transfer speed KB/s
-  uint32_t jobBytesDone = 0;
-  uint32_t spoolUsedBytes = 0;
-  uint32_t spoolCapBytes = 0;
   uint32_t jobsCompleted = 0;
-  uint32_t lastActivityMs = 0;
   int8_t wifiRssi = 0;
-  char shortLabel[16] = "INIT";
 };
 
 enum class PetEventType : uint8_t {
@@ -235,7 +230,6 @@ inline void updateBridgeStatus(const BridgeHudStatus& st) {
                  wifiBars(old.wifiUp, old.wifiRssi) != wifiBars(st.wifiUp, st.wifiRssi) ||
                  old.jobsCompleted != st.jobsCompleted;
   detail::gBridgeStatus = st;
-  detail::gBridgeStatus.shortLabel[sizeof(detail::gBridgeStatus.shortLabel) - 1] = '\0';
   portEXIT_CRITICAL(&detail::gBridgeMux);
 
   if (changed) detail::gHudDirty.store(true, std::memory_order_release);

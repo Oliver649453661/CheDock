@@ -221,20 +221,12 @@ inline void bridgeCtrlTask(void* /*param*/) {
 
 }  // namespace detail
 
-// Initialize TinyUSB NCM + CDC directly on caller task (matches proven working scratch sequence;
-// dcd_edpt_xfer dynamically binds ETS_USB_INTR_SOURCE with the TinyUSB task anyway).
-inline bool setupUsb() {
-  PetBus::init();
-  return detail::setupUsbImpl();
-}
-
-inline bool startTask() {
-  if (detail::gCtrlTask) return true;
-  return xTaskCreatePinnedToCore(detail::bridgeCtrlTask, "bridge_ctrl", 6144, nullptr, 2, &detail::gCtrlTask, 0) == pdPASS;
-}
+// Implemented in ncm_netif.cpp. Call before starting the display and Wi-Fi workers.
+bool setupUsb();
 
 inline bool begin() {
-  return startTask();
+  if (detail::gCtrlTask) return true;
+  return xTaskCreatePinnedToCore(detail::bridgeCtrlTask, "bridge_ctrl", 6144, nullptr, 2, &detail::gCtrlTask, 0) == pdPASS;
 }
 
 }  // namespace PrintBridge

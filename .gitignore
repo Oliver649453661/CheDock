@@ -16,7 +16,10 @@ build/
 *.map
 *.o
 *.bin
-!prebuilt/*.bin
+!prebuilt/bootloader.bin
+!prebuilt/boot_app0.bin
+!prebuilt/partitions.bin
+!prebuilt/firmware.bin
 
 # Rebuildable assets/caches; the offline ZIP explicitly includes selected assets.
 # Exception: pet-assets.bin is tracked so a fresh clone can flash without rebuilding.
@@ -31,6 +34,3 @@ dist/
 *.zip
 *.zip.sha256
 PACKAGE_MANIFEST.json
-
-# Legacy generated RGB565 frame data (~15 MB, regenerable with legacy/rgb565 scripts).
-legacy/rgb565/whale_frames.h

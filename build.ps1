@@ -38,22 +38,6 @@ if ($RebuildAssets -or !(Test-Path -LiteralPath $assetPath) -or !(Test-Path -Lit
 }
 if ((Get-Item -LiteralPath $assetPath).Length -gt 15073280) { throw 'Animation pack exceeds its Flash partition' }
 
-# Arduino requires the sketch folder to be named after the main .ino. Stage root files and src/ if renamed (e.g. CheDock-main).
-$sketchName = 'CheDock'
-$sketchDir = $PSScriptRoot
-if ((Split-Path -Leaf $PSScriptRoot) -ne $sketchName) {
-    $sketchDir = Join-Path (Join-Path ([System.IO.Path]::GetTempPath()) 'CheDock_stage') $sketchName
-    if (Test-Path -LiteralPath $sketchDir) { Remove-Item -LiteralPath $sketchDir -Recurse -Force }
-    New-Item -ItemType Directory -Path $sketchDir -Force | Out-Null
-    foreach ($ext in '*.ino', '*.h', '*.c', '*.cpp') {
-        $files = Get-ChildItem -LiteralPath $PSScriptRoot -Filter $ext -File -ErrorAction SilentlyContinue
-        if ($files) { Copy-Item -Path $files.FullName -Destination $sketchDir -Force }
-    }
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'src') -Destination $sketchDir -Recurse -Force
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'partitions.csv') -Destination $sketchDir -Force
-    Write-Host "Sketch folder is '$((Split-Path -Leaf $PSScriptRoot))'; staged a copy at $sketchDir for the compiler."
-}
-
 $cliArgs = @()
 $ideConfig = Join-Path $env:USERPROFILE '.arduinoIDE\arduino-cli.yaml'
 if (!$env:ARDUINO_CONFIG_FILE -and (Test-Path -LiteralPath $ideConfig)) {
@@ -65,16 +49,40 @@ if (Test-Path -LiteralPath $docLibs) {
     $compileArgs += @('--libraries', $docLibs)
 }
 
-& $Cli @cliArgs compile @compileArgs --fqbn $fqbn --build-property 'upload.maximum_size=1572864' --build-path $buildPath $sketchDir
-if ($LASTEXITCODE -ne 0) { throw "Compile failed: $LASTEXITCODE" }
+# Arduino requires a folder matching the sketch name. Stage renamed checkouts
+# under the project, never in a shared temp folder that may contain credentials.
+$sketchDir = $PSScriptRoot
+$stage = $null
+try {
+    if ((Split-Path -Leaf $PSScriptRoot) -cne 'CheDock') {
+        $stage = Join-Path $PSScriptRoot ('.build-stage-' + [guid]::NewGuid().ToString('N'))
+        $sketchDir = Join-Path $stage 'CheDock'
+        $null = New-Item -ItemType Directory -Path $sketchDir -Force
+        foreach ($name in 'CheDock.ino', 'secrets.h', 'partitions.csv', 'src') {
+            Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $sketchDir -Recurse
+        }
+    }
 
-if ($Upload) {
+    & $Cli @cliArgs compile @compileArgs --fqbn $fqbn --build-property 'upload.maximum_size=1572864' --build-path $buildPath $sketchDir
+    if ($LASTEXITCODE -ne 0) { throw "Compile failed: $LASTEXITCODE" }
+
+    if (!$Upload) { return }
     if ($FirmwareOnly) {
         & (Join-Path $PSScriptRoot 'scripts\update_app.ps1') -Port $Port -EspTool $EspTool
         return
-    } else {
-        # Upload firmware, partition table, and 15 MB animations in one esptool transaction/reset.
-        & $Cli @cliArgs upload --port $Port --fqbn $fqbn --input-dir $buildPath --upload-property "upload.extra_flags=0x190000 `"$assetPath`"" $sketchDir
     }
+
+    # First installation writes the firmware, partition table and animation pack.
+    & $Cli @cliArgs upload --port $Port --fqbn $fqbn --input-dir $buildPath --upload-property "upload.extra_flags=0x190000 `"$assetPath`"" $sketchDir
     if ($LASTEXITCODE -ne 0) { throw "Upload failed: $LASTEXITCODE" }
+} finally {
+    if ($stage -and (Test-Path -LiteralPath $stage)) {
+        $item = Get-Item -LiteralPath $stage -Force
+        if ($item.Parent.FullName -ne (Get-Item -LiteralPath $PSScriptRoot).FullName -or
+            $item.Name -notmatch '^\.build-stage-[a-f0-9]{32}$' -or
+            ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Unexpected staging path: $stage"
+        }
+        Remove-Item -LiteralPath $item.FullName -Recurse -Force
+    }
 }

@@ -14,15 +14,11 @@ cd prebuilt
 
 一次写入五个区域，全自动复位。串口识别不到就先 `arduino-cli board list` 或看设备管理器（支持原生 USB-CDC `COM6` 或 CH340 `COM4`）；如果 921600 波特率连不上，加 `-Baud 115200`。
 
-## 重要：凭据是占位符
+## 通用固件与本地配置
 
-本固件用 `secrets.example.h` 编译，**不含任何真实 Wi-Fi 密码或 DeepSeek API Key**（已通过字节级凭据扫描确认 0 泄漏）。
+通用构建 `72a35c16a52b` 使用 `secrets.example.h` 中的占位配置，已核对镜像摘要、分区表并通过本地凭据扫描。可使用桌宠、BOOT 按键、USB 网卡和[离线控制台](http://172.31.247.1/)。连接 Wi-Fi 打印机和查询 DeepSeek 余额需要自行配置后编译。
 
-此构建使用与实机相同的源码，使用占位配置单独编译并校验，实机回归使用带私有配置的本地构建。
-
-- ✅ 30 个高清 Lanczos + LZMA1 动画、60 Hz SWAR 过渡、BOOT 按键互动 —— 全部正常
-- ✅ Win11 24H2 免驱 USB-NCM 网卡（`172.31.247.1/24`）与内置暗色 Web 控制台（`http://172.31.247.1/`） —— 全部正常
-- ❌ Wi-Fi 打印机转发与 DeepSeek 余额查询 —— 不会工作
+仓库内实机回归对应源码整理前的本机构建 `837d65a5f450`。本次通用镜像通过了编译和静态检查，未刷入设备。
 
 想要连接局域网打印机和显示余额，请填好自己的 `secrets.h`，按主 [README.md](../README.md) 的「从源码编译与烧录」执行 `.\build.ps1 -Upload -FirmwareOnly` 即可（Windows 原生 USB 连接下先备份现有应用，再写入 app0，保留分区表、NVS 和动画包）。
 
@@ -46,8 +42,8 @@ cd prebuilt
 | ESP32 支持包 | `esp32:esp32` 3.2.1-cn |
 | FQBN | `esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=custom,USBMode=default,CDCOnBoot=default` |
 | 编译日期 | 2026-12-12 |
-| 程序空间 | 1,068,914 / 1,572,864 字节（67%） |
-| 静态 RAM | 154,396 / 327,680 字节（47%） |
+| 程序空间 | 1,068,870 / 1,572,864 字节（67%） |
+| 静态 RAM | 154,356 / 327,680 字节（47%） |
 
 ## 校验值（SHA-256）
 
@@ -55,7 +51,7 @@ cd prebuilt
 a72dbf079fb8c2ab607f2d7d81640cdc51a39c37222e519ebc884760c742573e  prebuilt/bootloader.bin
 206edb157d5d5bf6e9e6eb548ea27476652791c3a5f00808d39f904a96a4b183  prebuilt/partitions.bin
 f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0  prebuilt/boot_app0.bin
-7514c43f5eedfed588df1d59a0e6b395767d0d13177c0a63c548fa2cdfc73d36  prebuilt/firmware.bin
+820dc2fc091fae35005b2eb4f91c9461dbba0be6e6cbd8e39f1c5205196a92f6  prebuilt/firmware.bin
 2f15c62684de0f621e347adf68475f6103810a40ff367c22939696f73f5b5b07  generated/pet-assets.bin
 ```
 

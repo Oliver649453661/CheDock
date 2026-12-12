@@ -14,11 +14,11 @@ CheDock 用一根原生 USB 线接入电脑，通过板载 Wi-Fi 转发打印数
 
 ![30 个动作的屏幕布局预览](docs/images/action-contact-sheet.png)
 
-> 许可说明：程序代码采用 [MIT License](LICENSE)；`assets/`、`legacy/`、`docs/images/` 中的角色美术与动画素材遵循 **CC BY-NC-SA 4.0**（署名 · 非商业 · 相同方式共享），完整署名与来源见 [ASSET_LICENSE.txt](ASSET_LICENSE.txt)。
+> 许可说明：程序代码采用 [MIT License](LICENSE)；`assets/`、`docs/images/` 中的角色美术与动画素材遵循 **CC BY-NC-SA 4.0**（署名 · 非商业 · 相同方式共享），完整署名与来源见 [ASSET_LICENSE.txt](ASSET_LICENSE.txt)。
 
 ## 实机验证
 
-2026-12-12 在 ESP32-S3 N16R8、ST7735S、Windows 11 26H2 和 HP LaserJet Pro MFP M226dw 环境下验证。传输基准将数据送回电脑上的模拟打印机，真实 HP 仅接受状态查询。这里的吞吐是 USB 回环测试值，不能换算成纸张输出速度。
+2026-12-12 使用源码整理前的本机构建 `837d65a5f450` 在 ESP32-S3 N16R8、ST7735S、Windows 11 26H2 和 HP LaserJet Pro MFP M226dw 环境下验证。传输基准将数据送回电脑上的模拟打印机，真实 HP 仅接受状态查询。这里的吞吐是 USB 回环测试值，不能换算成纸张输出速度。源码拆分后已复核本机和占位配置两种编译，并通过主机侧回归，未重新刷板。
 
 | 项目 | 实测结果 |
 | --- | --- |
@@ -49,7 +49,7 @@ CheDock 用一根原生 USB 线接入电脑，通过板载 Wi-Fi 转发打印数
 
 ### 1. 免编译直接烧录（无需装 Arduino 环境）
 
-仓库内置已通过 0 凭据扫描的预编译固件与 15.02 MB 动画包（详见 [prebuilt/README.md](prebuilt/README.md)）：
+GitHub 仓库提供占位配置编译的[预编译固件与烧录说明](https://github.com/Oliver649453661/CheDock/tree/main/prebuilt)，以及 15.02 MB 动画包。离线源码 ZIP 不含程序固件，可直接从第 2 节编译。
 
 ```powershell
 python -m pip install esptool
@@ -132,15 +132,17 @@ CheDock/
 ├── src/
 │   ├── core/                            # event_bus.h（跨核 IPC）、lzma_stream.h（IRAM LZMA1）
 │   ├── pet/                             # pet_display/hud/render/balance/engine/assets.h
-│   └── bridge/                          # NCM 驱动与恢复、打印缓冲、双向转发、控制台
+│   └── bridge/                          # USB 网卡、打印服务、设备发现与控制台
 ├── scripts/                             # 素材打包、实机回归、免纸压测、Windows 端口助手、离线打包
 ├── generated/                           # 现成 PETLZMA9 动画包（clone 后可直接烧录）
-├── prebuilt/                            # 0 凭据免编译固件 + flash.ps1
+├── prebuilt/                            # GitHub 仓库中的通用固件和烧录脚本
 ├── docs/                                # 预览总图与实机验证/压测 JSON 记录
-└── legacy/rgb565/                       # 历史五动作 RGB565 归档
+└── tests/                               # 无需开发板的本机回归测试
 ```
 
 ## 素材重建、实机校验与离线打包
+
+直接编译只需要仓库内的动画包和索引。重建素材时才下载原始 WebM。打包脚本不访问网络，会校验动画包、索引、3,600 帧 CRC 和实机记录。若本机已有 30 段完整的 WebM 缓存，脚本会核验并收入源码包。缓存为空时仍可离线打包并编译。
 
 ```powershell
 # 1. 重建 30 动作 PETLZMA9 动画包（仅修改素材/缩放参数时需要，需 Pillow / imageio-ffmpeg / numpy）
@@ -159,8 +161,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify_bridge_stre
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bench_bridge.ps1 -SoakJobs 36
 
 # 6. 生成不含私密凭据的本地离线归档包
-python -X utf8 .\scripts\package_project.py --output ..\CheDock-v1.0.1.zip
+python -X utf8 .\scripts\package_project.py
 ```
+
+源码包和校验值写入 `dist/`。`.build/` 是可再生的编译输出，`.build-backups/` 是仅保存在本机的回退备份。清理编译输出后，可用指定 `-Image` 的方式回退，脚本会使用仓库内的分区表进行校验。离线源码包不含预编译分区表，需先运行一次 `.\build.ps1` 生成本地表。下载目录名称不匹配时，编译脚本会在项目内创建独立的草图副本，并在成功或失败后清理。
 
 ## 架构文档、素材署名与许可
 

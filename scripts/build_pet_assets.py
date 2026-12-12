@@ -491,10 +491,9 @@ def main():
         rows.append(row)
         for line, row in enumerate(rows):
             draw.text((x + 5, y + 166 + line * 17), row, font=font, fill="#eeeeee")
-    sheet.save(OUT / "action-contact-sheet.png")
     docs_img = ROOT / "docs" / "images" / "action-contact-sheet.png"
-    if docs_img.parent.exists():
-        sheet.save(docs_img)
+    docs_img.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(docs_img)
 
     elapsed = time.time() - t0
     print(

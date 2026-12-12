@@ -15,6 +15,8 @@ $root = Split-Path -Parent $PSScriptRoot
 if (!$Image) { $Image = Join-Path $root '.build\CheDock.ino.bin' }
 $Image = (Resolve-Path -LiteralPath $Image).Path
 $table = Join-Path $root '.build\CheDock.ino.partitions.bin'
+# The checked-in table also permits rollback after local build outputs are removed.
+if (!(Test-Path -LiteralPath $table -PathType Leaf)) { $table = Join-Path $root 'prebuilt\partitions.bin' }
 $assets = Join-Path $root 'generated\pet-assets.bin'
 if (!$EspTool) {
     $cli = Get-Command esptool.exe -ErrorAction SilentlyContinue

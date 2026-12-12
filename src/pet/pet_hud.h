@@ -26,7 +26,6 @@ constexpr uint16_t rgb565BE(uint8_t r, uint8_t g, uint8_t b) {
   return swap16(rgb565LE(r, g, b));
 }
 
-constexpr uint16_t kColBlack   = rgb565BE(0x00, 0x00, 0x00);
 constexpr uint16_t kColNormal  = rgb565BE(0xB8, 0xB8, 0xC0);
 constexpr uint16_t kColLow     = rgb565BE(0xC8, 0xAD, 0x88);
 constexpr uint16_t kColCrit    = rgb565BE(0xD4, 0x8C, 0x92);
